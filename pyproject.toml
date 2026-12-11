@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "snugllm"
-version = "0.1.0"
+version = "0.1.1"
 description = "Find the biggest LLM that fits your RAM or VRAM, and get the Ollama command to run it."
 authors = [{ name = "SnugLLM contributors" }]
 keywords = ["llm", "ollama", "local-llm", "gguf", "quantization", "vram", "mlx", "apple-silicon", "pruning"]

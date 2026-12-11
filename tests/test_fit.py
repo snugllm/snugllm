@@ -146,3 +146,31 @@ def test_repo_without_parameter_count_is_reported(tmp_path, monkeypatch):
     monkeypatch.setattr(fit, "machine", lambda ram, vram, os_name: machine(16))
     with pytest.raises(fit.FitError, match="no parameter count"):
         fit.advise("org/model", api=FakeApi(tmp_path, [("model.safetensors", 1)]))
+
+
+def option(label, gib, **extra):
+    return {"label": label, "weights_bytes": int(gib * GIB), "exact": True, "run": f"ollama run {label}", **extra}
+
+
+def test_recommendation_keeps_ten_percent_of_memory_spare():
+    m = machine(48, apple=True)  # 36 GB usable
+    r = fit.assess([option("m:20b", 20), option("m:30b", 30)], None, m)
+    assert [row["tier"] for row in r["rows"]] == ["fast", "fast"]  # both run, but the second leaves ~1%
+    assert r["recommended"] == "m:20b" and r["tight_alternative"] == "m:30b"
+    only = fit.assess([option("m:30b", 30)], None, m)
+    assert only["recommended"] == "m:30b"  # nothing roomier exists, so the snug one is still offered
+
+
+def test_fit_list_hides_full_precision_and_dated_builds_until_all(capsys):
+    from snugllm import cli
+    m = machine(48, apple=True)
+    r = fit.assess([option("m:8b", 5), option("m:20b", 20), option("m:8b-fp16", 15), option("m:8b-instruct-2507-q8_0", 8),
+                    option("m:70b", 80)], None, m)
+    r.update(target="m", setup=fit.setup_commands(r, "m", "ollama"))
+    cli.print_fit(r)
+    shown = capsys.readouterr().out
+    assert "m:8b " in shown and "-> m:20b" in shown and "fp16" not in shown and "2507" not in shown and "m:70b" not in shown
+    assert "--all lists everything" in shown
+    cli.print_fit(r, show_all=True)
+    everything = capsys.readouterr().out
+    assert "fp16" in everything and "2507" in everything and "m:70b" in everything

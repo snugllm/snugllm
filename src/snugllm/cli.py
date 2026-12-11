@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 
 GiB = 2**30
@@ -276,6 +277,7 @@ TIER_TEXT = {"fast": "runs on the GPU", "split": "runs on GPU + CPU: slower", "c
 
 
 def print_fit(r: dict, show_all: bool = False) -> None:
+    from .fit import FULL_PRECISION
     m = r["machine"]
     gb = lambda b: f"{b / 2**30:.1f} GB"  # noqa: E731
     gpu = f", GPU {m['gpu']}" + (f" {gb(m['vram_bytes'])}" if m["vram_bytes"] else "") if m["gpu"] else ", no supported GPU"
@@ -285,7 +287,12 @@ def print_fit(r: dict, show_all: bool = False) -> None:
         "(context memory estimated: the model layout isn't published)"
     _say(f"{r['target']}: memory needed {context}:")
     rows = sorted(r["rows"], key=lambda row: row["weights_bytes"])
-    hidden = [] if show_all else [row for row in rows if row["tier"] == "no"]
+    keep = {r["recommended"], r.get("tight_alternative")}
+    # Full precision and dated builds (…-2507-…) bury the useful sizes; --all brings them back.
+    noisy = [row for row in rows if row["tier"] != "no" and row["label"] not in keep and
+             (FULL_PRECISION.search(row["label"]) or re.search(r"-\d{4}(?:-|$)", row["label"]))]
+    too_big = [row for row in rows if row["tier"] == "no"]
+    hidden = [] if show_all else too_big + noisy
     width = max((len(row["label"]) for row in rows if row not in hidden), default=10)
     for row in rows:
         if row in hidden:
@@ -295,9 +302,13 @@ def print_fit(r: dict, show_all: bool = False) -> None:
         also = f"  (same as {', '.join(row['aliases'])})" if row.get("aliases") else ""
         _say(f" {mark} {row['label']:<{width}}  weights {size:>8}  total ~{gb(row['total_bytes']):>8}  "
              f"{TIER_TEXT[row['tier']]}{also}")
+    if too_big and hidden:
+        _say(f"    {len(too_big)} larger option{'s do' if len(too_big) > 1 else ' does'} not fit "
+             f"(the smallest needs ~{gb(too_big[0]['total_bytes'])}).")
+    if noisy and hidden:
+        _say(f"    {len(noisy)} full-precision or dated build{'s' if len(noisy) > 1 else ''} not shown.")
     if hidden:
-        _say(f"    {len(hidden)} larger option{'s do' if len(hidden) > 1 else ' does'} not fit "
-             f"(the smallest needs ~{gb(hidden[0]['total_bytes'])}); --all lists them.")
+        _say("    --all lists everything.")
     if not r["recommended"]:
         _say("Nothing fits. Try a smaller model, a shorter --context, or prune it to fewer experts or layers.")
         return
@@ -407,6 +418,7 @@ def main(argv=None) -> None:
     p = sub.add_parser("serve", help="start the local dashboard")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--no-browser", action="store_true", help="do not open the dashboard in a browser")
     model_arg(sub.add_parser("wizard", help="interactive guided workflow"))
     p = sub.add_parser("search", help="search Hugging Face for MLX, safetensors or GGUF models (network)")
     p.add_argument("query")
@@ -553,7 +565,7 @@ def main(argv=None) -> None:
             out(api.experiments(a.model))
         elif a.cmd == "serve":
             from .server.app import serve
-            serve(a.host, a.port)
+            serve(a.host, a.port, open_browser=not a.no_browser)
         elif a.cmd == "wizard":
             wizard(a.model)
         elif a.cmd == "jobs":

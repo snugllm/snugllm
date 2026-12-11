@@ -198,7 +198,7 @@ def make_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServe
     return server
 
 
-def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
+def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False) -> None:
     import sys
     if host not in LOOPBACK:
         raise ValueError("The dashboard has no authentication; bind to 127.0.0.1 and use an SSH tunnel "
@@ -206,6 +206,9 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
     with jobs.job_host(Store()), make_server(host, port) as srv:
         sys.stdout.write(f"SnugLLM dashboard → http://{host}:{port}  (Ctrl+C to stop)\n")
         sys.stdout.flush()
+        if open_browser:
+            import webbrowser
+            webbrowser.open(f"http://{host}:{port}")  # False or an error just means the user opens the link
         try:
             srv.serve_forever()
         except KeyboardInterrupt:

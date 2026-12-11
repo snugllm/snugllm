@@ -44,11 +44,27 @@ They are estimates: weights, plus context (KV) cache, plus runtime overhead.
 If a verdict is wrong on your machine, please [report it](https://github.com/snugllm/snugllm/issues/new?template=fit_report.yml).
 Real reports are how the estimates get better.
 
+## Prefer clicking? Use the dashboard
+
+```bash
+snugllm serve
+```
+
+Your browser opens at `http://127.0.0.1:8765`. Press Ctrl+C in the terminal to stop it.
+
+- Search the Ollama library and Hugging Face in one box.
+- Press **Will it run?** on any result to see every size, the memory it needs on this computer, and the exact
+  Ollama command. Type another computer's RAM and GPU to plan for it.
+- Build a GGUF for Ollama from a Hugging Face repo, with a progress bar.
+- Everything runs on your computer. The dashboard listens on `127.0.0.1` only, and nothing is uploaded.
+
+Use `--port 9000` for another port, or `--no-browser` if you do not want the browser to open.
+
 ## More than a calculator
 
 | Feature | Works on |
 |---|---|
-| `snugllm serve`: local dashboard to search, check and download models | macOS, Windows, Linux |
+| `snugllm serve`: the dashboard above | macOS, Windows, Linux |
 | `snugllm build-gguf`: turn a full-precision model into a quantized GGUF in Ollama | see the guide |
 | Pruning lab: remove layers or MoE experts on a disposable copy, measure the quality loss, export only if it passes | Apple Silicon (MLX) |
 

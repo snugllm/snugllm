@@ -153,6 +153,14 @@ def parse_size(text: str | None) -> int | None:
     return int(float(m.group(1)) * 1000 ** "KMGT".index(m.group(2).upper()) * 1000) if m else None
 
 
+HEADROOM = 0.9
+
+
+def _has_headroom(row: dict, m: dict) -> bool:
+    """True when the option still gets the same verdict with 10% more memory needed."""
+    return row["tier"] != "tight" and tier(int(row["total_bytes"] / HEADROOM), m) == row["tier"]
+
+
 def assess(options: list[dict], arch: dict | None, m: dict, context: int = 4096, kv_type: str = "f16") -> dict:
     """options: [{label, weights_bytes, exact, run}]. Adds memory, tier, a recommendation and a context."""
     limit = arch.get("max_context") if arch else max((o.get("max_context") or 0 for o in options), default=0)
@@ -166,9 +174,11 @@ def assess(options: list[dict], arch: dict | None, m: dict, context: int = 4096,
     usable = [r for r in rows if r["tier"] != "no"]
     # Full precision is slower and gains almost nothing: recommend it only when nothing quantized exists.
     quantized = [r for r in usable if not FULL_PRECISION.search(r["label"])]
-    best = max(quantized or usable, key=lambda r: (TIER_RANK[r["tier"]], r["weights_bytes"]), default=None)
-    tight = [r for r in rows if r["tier"] == "tight" and best and r["weights_bytes"] > best["weights_bytes"]
-             and not FULL_PRECISION.search(r["label"])]
+    # The estimate can be off by a few percent, so recommend an option with 10% to spare when one exists.
+    roomy = [r for r in (quantized or usable) if _has_headroom(r, m)]
+    best = max(roomy or quantized or usable, key=lambda r: (TIER_RANK[r["tier"]], r["weights_bytes"]), default=None)
+    tight = [r for r in rows if r["tier"] != "no" and best and r["weights_bytes"] > best["weights_bytes"]
+             and (r["tier"] == "tight" or not _has_headroom(r, m)) and not FULL_PRECISION.search(r["label"])]
     result = {"machine": m, "context": context, "kv_type": kv_type, "rows": rows, "context_known": arch is not None,
               "recommended": best["label"] if best else None, "max_context": None,
               "tight_alternative": max(tight, key=lambda r: r["weights_bytes"])["label"] if tight else None}

@@ -96,3 +96,23 @@ def test_windows_and_unix_paths_are_not_mistaken_for_ollama_tags(value):
 def test_a_missing_windows_path_is_an_error_not_an_ollama_tag():
     from snugllm import api
     assert api.readiness("D:\\no\\such\\model")["status"] == "error"
+
+
+def test_serve_opens_the_browser_only_when_asked(monkeypatch):
+    import contextlib
+    import webbrowser
+    from snugllm.server import app
+
+    class Stub(contextlib.nullcontext):
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+    opened = []
+    monkeypatch.setattr(app, "make_server", lambda host, port: Stub(Stub()))
+    monkeypatch.setattr(app, "Store", lambda: None)
+    monkeypatch.setattr(app.jobs, "job_host", lambda store: contextlib.nullcontext())
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    app.serve("127.0.0.1", 8765)
+    assert opened == []
+    app.serve("127.0.0.1", 8765, open_browser=True)
+    assert opened == ["http://127.0.0.1:8765"]
