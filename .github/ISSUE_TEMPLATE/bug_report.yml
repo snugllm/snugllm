@@ -1,0 +1,13 @@
+name: Bug report
+description: Something crashed or behaved wrongly
+labels: [bug]
+body:
+  - type: textarea
+    attributes: {label: What you ran and what happened}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Expected behaviour}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Version and system, placeholder: "SnugLLM version, Python version, OS"}
+    validations: {required: true}

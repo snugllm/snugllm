@@ -1,0 +1,20 @@
+To solve 3x + 7 = 22, subtract 7 from both sides to get 3x = 15, then divide by 3, so x = 5.
+The area of a circle with radius r is pi times r squared. For r = 4, the area is 16 pi, which is approximately 50.27.
+If a train travels 180 kilometres in 2.5 hours, its average speed is 180 divided by 2.5, which equals 72 kilometres per hour.
+The derivative of x cubed is 3x squared. Using the chain rule, the derivative of sin(2x) is 2 cos(2x).
+A fair six-sided die is rolled twice. The probability that the sum is 7 is 6 out of 36, or one sixth, because the pairs (1,6), (2,5), (3,4), (4,3), (5,2) and (6,1) all work.
+The sum of the first n positive integers is n(n + 1) / 2, so the sum from 1 to 100 is 5050.
+Compound interest: 1000 invested at 5 percent per year for 3 years grows to 1000 times 1.05 cubed, which is about 1157.63.
+A matrix is invertible exactly when its determinant is non-zero. For a 2 by 2 matrix [[a, b], [c, d]] the determinant is ad - bc.
+
+A recipe needs 3 cups of flour for every 2 cups of sugar. To make a larger batch with 9 cups of flour, multiply both amounts by 3, so the batch needs 6 cups of sugar. Ratios stay the same when both parts are scaled by the same factor.
+
+The Pythagorean theorem states that in a right triangle the square of the hypotenuse equals the sum of the squares of the other two sides. With legs 6 and 8 the hypotenuse is the square root of 36 plus 64, which is the square root of 100, or 10.
+
+To find the mean of 4, 8, 15 and 21, add them to get 48 and divide by 4, giving 12. The median of the same list is the average of the two middle values, 8 and 15, which is 11.5. The mean is pulled upward by the large value 21.
+
+A sequence starts 2, 6, 18, 54. Each term is three times the previous one, so it is geometric with ratio 3. The next term is 162, and the nth term is 2 times 3 to the power n minus 1.
+
+Solving the system x + y = 10 and x - y = 4: adding the equations gives 2x = 14, so x = 7, and substituting back gives y = 3. Checking: 7 + 3 = 10 and 7 - 3 = 4, so the solution is correct.
+
+The integral of 2x from 0 to 3 equals x squared evaluated from 0 to 3, which is 9 minus 0, or 9. Geometrically this is the area of a triangle with base 3 and height 6, which is one half times 3 times 6, also 9.

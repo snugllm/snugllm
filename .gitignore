@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+workspace/
+.DS_Store
+*.partial/
+
+.cdr/
+.claude/
+site/
+/log
+*-report.txt
+docs/source/

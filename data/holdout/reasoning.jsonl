@@ -1,0 +1,4 @@
+{"text": "Every member of the chess club attends the Friday meeting. Leo did not attend on Friday, so Leo is not a member of the chess club."}
+{"text": "The red car is faster than the green car, and the green car is faster than the white car, so the red car is the fastest."}
+{"prompt": "Sam is taller than Kim. Kim is taller than Lee. Who is the shortest? Answer:", "expect": ["Lee"]}
+{"prompt": "If all cats are animals and Tom is a cat, then Tom is an", "expect": ["animal"]}

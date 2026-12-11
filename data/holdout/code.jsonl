@@ -1,0 +1,5 @@
+{"text": "def is_palindrome(s):\n    cleaned = ''.join(c.lower() for c in s if c.isalnum())\n    return cleaned == cleaned[::-1]\n"}
+{"text": "def binary_search(items, target):\n    lo, hi = 0, len(items) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if items[mid] == target:\n            return mid\n        if items[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n"}
+{"text": "const total = cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0);\nconsole.log(`Total: ${total.toFixed(2)}`);\n"}
+{"prompt": "# Python: return the square of x\ndef square(x):\n    return", "expect": ["x * x", "x*x", "x ** 2", "x**2"]}
+{"prompt": "In Python, to print hello you write: print(", "expect": ["\"hello", "'hello", "\"Hello", "'Hello"]}

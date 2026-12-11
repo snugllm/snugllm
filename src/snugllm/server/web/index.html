@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnugLLM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23FFC72C'/%3E%3Crect x='6.5' y='6.5' width='19' height='19' fill='none' stroke='%23111315' stroke-width='2.5'/%3E%3Crect x='11' y='11' width='10' height='10' fill='%23111315'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Workflow">
+    <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="3" fill="#FFC72C"/><rect x="6.5" y="6.5" width="19" height="19" fill="none" stroke="#111315" stroke-width="2.5"/><rect x="11" y="11" width="10" height="10" fill="#111315"/></svg>
+      <div><b>SnugLLM</b><span>Find, fit and shrink local LLMs</span></div></div>
+    <a class="step" href="#hub"><span class="num">1</span>Find a model</a>
+    <div id="currentModel" class="current-model" hidden><div class="eyebrow">Open model</div><b id="currentName"></b></div>
+    <nav id="nav" style="display:none">
+      <a class="step" href="#overview"><span class="num">2</span>Overview</a>
+      <a class="step" href="#analysis"><span class="num">3</span>Analyse</a>
+      <a class="step" href="#planner"><span class="num">4</span>Plan</a>
+      <a class="step" href="#experiments"><span class="num">5</span>Test</a>
+      <a class="step" href="#export"><span class="num">6</span>Export</a>
+      <div class="nav-label">Tools</div>
+      <a class="step sub" href="#arch">Architecture</a>
+      <a class="step sub" href="#opps">Removal options</a>
+      <a class="step sub" href="#optimizer">Optimizer</a>
+    </nav>
+    <a class="step jobs-link" href="#jobCenter">Jobs <span id="jobBadge" class="badge" hidden></span></a>
+    <div id="hw" class="hw"></div>
+  </aside>
+
+  <div class="workspace">
+    <div hidden><input id="path" list="models" aria-label="Model to open"><datalist id="models"></datalist><button id="inspect">Open</button></div>
+
+    <main id="main">
+      <p id="inspectError" class="msg err" role="alert" hidden></p>
+
+      <section class="view active" data-view="find">
+        <div id="hub" class="hero">
+          <h1>Find a model that runs on your computer</h1>
+          <p class="lede">Search the Ollama library or Hugging Face, then press <b>Will it run?</b> to see how much memory each size needs on this computer and the exact Ollama commands to run it. Nothing downloads until you approve it.</p>
+          <div class="machine-line"><span id="machine" class="small">Checking this computer…</span>
+            <details class="other-pc"><summary>Plan for another computer</summary>
+              <label>Type <select id="fitOs"><option value="">Same as this computer</option><option value="windows">Windows PC</option><option value="linux">Linux PC</option><option value="mac">Mac with Apple Silicon</option></select></label>
+              <label>RAM (GB) <input id="fitRam" type="number" min="1" step="1" inputmode="numeric"></label>
+              <label>NVIDIA GPU memory (GB) <input id="fitVram" type="number" min="0" step="1" inputmode="numeric"></label>
+              <label>Context (tokens) <select id="fitContext"><option>2048</option><option selected>4096</option><option>8192</option><option>16384</option><option>32768</option></select></label>
+            </details></div>
+          <div class="searchbar">
+            <select id="hubSource" aria-label="Source"><option value="ollama" selected>Ollama library</option><option value="hf">Hugging Face</option></select>
+            <input id="hubQuery" aria-label="Model name" placeholder="Search the Ollama library, e.g. qwen3, llama3.2, gemma3">
+            <select id="hubFormat" aria-label="Format" hidden>
+              <option value="prunable" selected>Can be pruned (MLX, safetensors)</option>
+              <option value="mlx">MLX only</option><option value="safetensors">Safetensors only</option>
+              <option value="gguf">GGUF (inspect only)</option><option value="any">All formats</option>
+            </select>
+            <button id="hubSearch" class="primary">Search</button>
+          </div>
+          <p id="hubError" class="msg err" role="alert" hidden></p>
+          <div id="hubChoice" class="selected" hidden>
+            <div class="selected-head"><div><div class="eyebrow">Selected model</div><b id="hubRepo"></b></div>
+              <div class="selected-actions"><label id="hubFileLabel">File <select id="hubFile"></select></label>
+                <button id="hubGo" class="primary"></button></div></div>
+            <p id="hubNote" class="small muted"></p>
+          </div>
+          <div id="fitOut" class="fit-out" aria-live="polite"></div>
+          <div id="hubJob"></div>
+          <p id="hubStatus" class="small muted" role="status"></p>
+          <div id="hubResults" class="hub-list"></div>
+          <div id="localSection" hidden>
+            <h3 class="list-title">On this Mac</h3>
+            <div id="localModels" class="hub-list"></div>
+          </div>
+          <p id="localHidden" class="small muted"></p>
+          <p id="empty" class="small muted">Tip: paste a folder path, a .gguf file or an Ollama tag such as qwen3:8b into the search box to open it directly.</p>
+        </div>
+      </section>
+
+      <section class="view" data-view="meta">
+        <div id="ollamaMetadata" class="card" hidden>
+          <div class="eyebrow">Inspect only</div>
+          <h1 id="ollamaModel"></h1>
+          <div id="ollamaFields" class="cards"></div>
+          <p id="ollamaSource" class="small muted"></p>
+          <p id="metadataNote" class="msg info">Tensor operations require a standalone checkpoint and a compatible adapter.</p>
+          <button id="benchMetadataOllama">Benchmark in Ollama</button>
+        </div>
+      </section>
+
+      <div id="content" hidden>
+        <section class="view" data-view="model">
+          <div id="overview" class="card overview">
+            <div class="overview-heading"><div><p id="modelState" class="eyebrow"></p><h1 id="modelTitle"></h1></div>
+              <a id="nextAction" class="action" href="#planner"></a></div>
+            <p id="modelGuidance"></p>
+            <div id="cards" class="cards"></div>
+            <div id="notes"></div>
+            <div id="ollamaImport" class="panel" hidden>
+              <h3>Make a prunable copy</h3>
+              <p id="ollamaImportHelp"></p>
+              <p id="ollamaImportBlocker" class="msg info" hidden></p>
+              <div id="ollamaImportControls" class="row"><label>Checkpoint folder <input id="ollamaOut"></label>
+                <button id="runOllamaImport" class="primary">Create checkpoint copy</button></div>
+              <button id="benchOllama">Benchmark in Ollama</button>
+              <div id="ollamaImportJob"></div>
+            </div>
+          </div>
+
+          <details id="arch" class="card"><summary>Architecture</summary>
+            <div class="legend"><span class="sw full"></span>full attention <span class="sw sliding"></span>sliding
+              <span class="sw linear"></span>linear / recurrent <span class="sw moe"></span>MoE layer
+              <span id="layerSelectionLegend"><span class="sw sel"></span>selected for removal <span class="sw prot"></span>protected</span></div>
+            <div id="layers" class="layers"></div>
+            <p id="layerHelp" class="muted small"></p>
+          </details>
+
+          <details id="opps" class="card"><summary>What can be removed</summary>
+            <div class="table-scroll"><table id="oppTable" class="tbl"></table></div></details>
+        </section>
+
+        <section class="view" data-view="analyse">
+          <div id="analysis" class="card">
+            <div class="section-head"><div><div class="eyebrow">Step 3</div><h2>Analyse importance</h2>
+              <p class="muted">Measures which layers, experts and neurons matter least, so the planner removes the right parts.</p></div></div>
+            <div class="row">
+              <div id="calibrationControls" class="row"><label>Workload <select id="workload">
+                <option>general</option><option>coding</option><option>reasoning</option><option>multilingual</option>
+                <option>long_context</option></select></label>
+              <label>Max tokens <input id="maxTokens" type="number" value="16384" min="512" step="512"></label>
+              <label>Images folder (multimodal) <input id="images" placeholder="optional"></label>
+              <button id="runCalib" class="primary">Run calibration</button>
+              </div>
+              <button id="runStatic">Quick static analysis</button>
+            </div>
+            <p id="calibrationBlocker" class="msg info" hidden></p>
+            <div id="impInfo"></div><canvas id="impChart" height="160"></canvas>
+          </div>
+        </section>
+
+        <section class="view" data-view="plan">
+          <div id="planner" class="card">
+            <div class="section-head"><div><div class="eyebrow">Step 4</div><h2>Plan the reduction</h2>
+              <p class="muted">Start from a preset, then adjust. Estimates update as you change settings; nothing is modified yet.</p></div></div>
+            <div id="presets" class="presets">
+              <button data-preset="safe"><b>Safe</b><span>8-bit weights. Usually near-identical quality.</span></button>
+              <button data-preset="balanced"><b>Balanced</b><span>Mixed 4/6-bit. Smaller, small quality cost.</span></button>
+              <button data-preset="smallest"><b>Smallest</b><span>4-bit, and fewer experts on MoE models.</span></button>
+            </div>
+            <div class="planner">
+              <div class="controls">
+                <div class="ctl" id="ctlQuant"><label>Quantization</label>
+                  <div class="radios" id="quant">
+                    <label><input type="radio" name="q" value="" checked>keep</label>
+                    <label><input type="radio" name="q" value="8">8-bit</label><label><input type="radio" name="q" value="6">6-bit</label>
+                    <label><input type="radio" name="q" value="5">5-bit</label><label><input type="radio" name="q" value="4">4-bit</label>
+                    <label><input type="radio" name="q" value="3">3-bit</label><label><input type="radio" name="q" value="2">2-bit</label>
+                  </div>
+                  <div class="radios small" title="Mixed precision: sensitive v_proj / down_proj / lm_head layers keep higher bits (Q_K_M style)">
+                    <label><input type="radio" name="q" value="mixed_4_6">mixed 4/6</label><label><input type="radio" name="q" value="mixed_3_6">mixed 3/6</label>
+                    <label><input type="radio" name="q" value="mixed_3_4">mixed 3/4</label><label><input type="radio" name="q" value="mixed_2_6">mixed 2/6</label>
+                  </div>
+                  <label class="small">group size <select id="gs"><option>32</option><option selected>64</option><option>128</option></select></label></div>
+                <div class="ctl" id="ctlLayers"><label>Layers to remove <b id="lyVal">0</b></label>
+                  <input id="lyCount" type="range" min="0" max="10" value="0">
+                  <div class="small muted" id="lyList">none</div></div>
+                <div class="ctl" id="ctlExperts"><label>Expert reduction <b id="exVal">0%</b></label>
+                  <input id="exRatio" type="range" min="0" max="0.6" step="0.05" value="0"></div>
+                <details class="advanced"><summary>Advanced controls</summary>
+                  <div class="ctl"><label><input type="checkbox" id="mergeEx"> Merge pruned experts into similar kept experts <span class="ev experimental">experimental</span></label></div>
+                  <div class="ctl" id="ctlHeads"><label>KV-group (attention) reduction <b id="hdVal">0%</b> <span class="ev experimental">experimental</span></label>
+                    <input id="hdRatio" type="range" min="0" max="0.75" step="0.125" value="0"></div>
+                  <div class="ctl" id="ctlMlp"><label>MLP neuron reduction <b id="mlVal">0%</b> <span class="ev experimental">experimental</span></label>
+                    <input id="mlRatio" type="range" min="0" max="0.4" step="0.05" value="0"></div>
+                  <div class="ctl" id="ctlVocab"><label>Vocabulary trimming corpus <span class="ev experimental">experimental</span></label>
+                    <input id="vocabCorpus" placeholder="/path/to/representative-text.txt"></div>
+                  <div class="ctl" id="ctlHeal"><label>LoRA healing steps <b id="healVal">0</b> <span class="ev experimental">experimental</span></label>
+                    <input id="heal" type="range" min="0" max="500" step="50" value="0"></div>
+                  <div class="ctl"><label><input type="checkbox" id="dropMtp"> Drop MTP heads</label>
+                    <label><input type="checkbox" id="dropMm"> Drop vision/audio towers <span class="ev experimental">experimental</span></label>
+                    <label><input type="checkbox" id="allowTextOnly"> Allow experimental expert pruning without image calibration</label></div>
+                  <div class="ctl"><label>Context length for KV estimate
+                    <select id="ctx"><option>4096</option><option selected>8192</option><option>32768</option><option>131072</option></select></label></div>
+                </details>
+              </div>
+              <div id="estimate" class="estimate"></div>
+            </div>
+            <div class="footer-bar">
+              <p id="planReadiness" class="small muted" role="status"></p>
+              <a href="#experiments" id="planNext" class="action" hidden>Next: test this plan</a>
+            </div>
+          </div>
+
+          <details id="optimizer" class="card"><summary>Optimizer: search for plans automatically</summary>
+            <div class="row">
+              <label>Goal <select id="goal"><option value="max_reduction">Maximum reduction</option>
+                <option value="balanced" selected>Balanced</option><option value="quality">Quality first</option></select></label>
+              <label>Memory budget (GiB) <input id="budget" type="number" step="0.5" placeholder="auto"></label>
+              <label>Max risk <select id="maxRisk"><option>Low</option><option>Moderate</option><option selected>High</option><option>Severe</option></select></label>
+              <label><input type="checkbox" id="allowExp"> allow experimental ops</label>
+              <label><input type="checkbox" id="optTextOnly"> allow expert pruning without image calibration</label>
+              <label><input type="checkbox" id="optDropMtp"> consider dropping MTP</label>
+              <button id="runOpt" class="primary">Find plans</button>
+            </div>
+            <div class="row">
+              <label>Candidates to test <input id="sweepCandidates" type="number" min="1" max="20" value="3"></label>
+              <label>Total minutes <input id="sweepMinutes" type="number" min="1" value="60"></label>
+              <button id="runSweep">Run measured sweep</button>
+            </div>
+            <div id="optOut"></div>
+          </details>
+        </section>
+
+        <section class="view" data-view="test">
+          <div id="experiments" class="card">
+            <div class="section-head"><div><div class="eyebrow">Step 5</div><h2>Test the plan</h2>
+              <p class="muted">Builds a disposable copy, then measures quality, speed and memory against the original on held-out text.</p></div></div>
+            <div class="row"><label>Evaluation workload <select id="policyWorkload">
+              <option>general</option><option>coding</option><option>reasoning</option><option>multilingual</option><option>long_context</option>
+            </select></label>
+              <button id="runExp" class="primary">Run experiment</button>
+              <label><input type="checkbox" id="keepArt"> keep the disposable copy</label></div>
+            <details class="advanced"><summary>Quality limits and held-out data</summary>
+              <div class="row policy">
+                <label>Held-out JSONL folder <input id="pHoldout" placeholder="Built-in smoke suite"></label>
+                <label>Max tokens per held-out text <input id="pHoldoutTokens" type="number" min="2" value="512"></label>
+                <label>Min texts per category <input id="pHoldoutTexts" type="number" min="1" value="5"></label>
+                <label>Min probes per category <input id="pHoldoutProbes" type="number" min="1" value="3"></label>
+                <label>Max weighted perplexity increase % <input id="pPpl" type="number" value="15"></label>
+                <label>Max worst-category perplexity % <input id="pWorst" type="number" value="35"></label>
+                <label>Max KL divergence <input id="pKl" type="number" step="0.01" value="0.35"></label>
+                <label>Min top-1 agreement <input id="pTop1" type="number" step="0.01" value="0.70"></label>
+                <label>Min probe pass ratio <input id="pProbe" type="number" step="0.05" value="0.8"></label>
+                <label>Max checkpoint GiB <input id="pSize" type="number" step="0.5"></label>
+                <label>Min decode tok/s <input id="pTps" type="number"></label>
+                <label>Max experiment minutes <input id="pMin" type="number" value="60"></label>
+              </div></details>
+            <details class="advanced"><summary>Compare with an existing checkpoint</summary>
+              <div class="row">
+                <label>Modified checkpoint <input id="comparePath" placeholder="/path/to/modified-checkpoint"></label>
+                <label>Context <input id="compareContext" type="number" min="2" max="131072" value="8192"></label>
+                <button id="runCompare">Compare</button>
+              </div></details>
+            <div class="table-scroll"><table id="expTable" class="tbl"></table></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="export">
+          <div id="export" class="card">
+            <div class="section-head"><div><div class="eyebrow">Step 6</div><h2>Export a verified copy</h2>
+              <p class="muted">Export needs a passing experiment and re-checks the staged copy. An override is recorded in the manifest.</p></div></div>
+            <div class="row">
+              <label>Experiment <select id="expSel"></select></label>
+              <label>Output folder <input id="outDir" placeholder="~/Models/qwen-pruned"></label>
+            </div>
+            <div class="row">
+              <label>Type the model name to approve <input id="approveName" placeholder=""></label>
+              <label><input type="checkbox" id="override"> override an unknown or failed verdict (recorded)</label>
+              <button id="runExport" class="danger">Approve and export</button>
+            </div>
+            <div id="exportOut"></div>
+            <div id="deployOllamaControls" class="row" hidden>
+              <label>New Ollama tag <input id="deployOllamaTag" placeholder="qwen4-snug:tested"></label>
+              <button id="deployOllama">Install and test in Ollama</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="view" data-view="jobs">
+        <div id="jobCenter" class="card">
+          <h2>Jobs</h2>
+          <div id="jobs"></div><div id="resumable"></div><div id="jobResult"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

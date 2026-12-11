@@ -1,0 +1,10 @@
+name: Model or family request
+description: Ask for support for a model
+labels: [model-request]
+body:
+  - type: input
+    attributes: {label: Model, placeholder: Ollama name or Hugging Face repo}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What doesn't work today}
+    validations: {required: true}

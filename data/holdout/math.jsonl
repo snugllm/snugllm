@@ -1,0 +1,6 @@
+{"text": "If 5x - 3 = 17, then 5x = 20 and x = 4."}
+{"text": "The perimeter of a rectangle with length 8 and width 3 is 2 times 8 plus 2 times 3, which is 22."}
+{"text": "Half of 250 is 125, and a quarter of 250 is 62.5."}
+{"prompt": "Question: What is 12 + 30?\nAnswer:", "expect": ["42"]}
+{"prompt": "Question: What is 9 times 7?\nAnswer:", "expect": ["63"]}
+{"prompt": "Question: What is 100 minus 37?\nAnswer:", "expect": ["63"]}

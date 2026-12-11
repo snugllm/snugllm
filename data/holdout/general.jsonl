@@ -1,0 +1,7 @@
+{"text": "The museum will reopen next month after a two-year renovation that added a new wing for temporary exhibitions and improved access for visitors who use wheelchairs."}
+{"text": "Before a long hike, check the weather forecast, tell someone your route, and carry more water than you think you will need, especially in summer."}
+{"text": "Many small businesses now accept payments by phone, which reduces the need to handle cash and makes it easier to track daily sales."}
+{"text": "The volunteers spent the weekend cleaning the river bank, collecting more than two hundred kilograms of plastic and other waste."}
+{"prompt": "The capital city of France is", "expect": ["Paris"]}
+{"prompt": "The opposite of hot is", "expect": ["cold"]}
+{"prompt": "Water freezes at a temperature of zero degrees", "expect": ["Celsius", "C"]}

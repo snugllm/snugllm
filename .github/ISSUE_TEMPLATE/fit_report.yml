@@ -1,0 +1,16 @@
+name: Fit estimate was wrong
+description: The verdict or memory figure didn't match what happened on your machine
+labels: [fit-report]
+body:
+  - type: input
+    attributes: {label: Command, placeholder: snugllm fit qwen3 --context 8192}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: SnugLLM output, render: text}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Computer, placeholder: "OS, RAM, GPU and GPU memory"}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What actually happened, description: "Include `ollama ps` output if the model loaded.", render: text}
+    validations: {required: true}

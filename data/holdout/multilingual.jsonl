@@ -1,0 +1,6 @@
+{"text": "El tren de alta velocidad conecta las dos ciudades en menos de tres horas."}
+{"text": "Les élèves ont présenté leurs projets scientifiques devant les parents et les enseignants."}
+{"text": "Der Bäcker öffnet seinen Laden jeden Morgen um sechs Uhr."}
+{"text": "この町では毎年夏に大きな花火大会が開かれます。"}
+{"prompt": "Translate to French: 'thank you' =", "expect": ["merci", "Merci"]}
+{"prompt": "Translate to Spanish: 'cat' =", "expect": ["gato", "Gato"]}

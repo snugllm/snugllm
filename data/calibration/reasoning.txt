@@ -1,0 +1,16 @@
+All of the boxes labelled fragile were placed on the top shelf. The blue box was found on the bottom shelf. Therefore the blue box was not labelled fragile, assuming the rule was followed without exception.
+Maria is older than Tom, and Tom is older than Ana. So Maria is the oldest of the three, and Ana is the youngest.
+If it rained, the ground would be wet. The ground is dry, so it did not rain. This form of reasoning is called modus tollens.
+Step one: list what is known. Step two: identify what is being asked. Step three: find a relation that connects them. Step four: check that the answer is consistent with every known fact.
+The meeting cannot be on Monday because the manager is travelling, and it cannot be on Wednesday because the room is booked. Thursday is a holiday. Therefore the meeting must be on Tuesday or Friday.
+A correlation between ice cream sales and sunburns does not mean one causes the other; both increase during hot, sunny weather, which is a common cause.
+
+Three friends ordered different drinks: tea, coffee and juice. Ravi does not drink caffeine. Lena ordered something hot. Omar did not order tea. Since tea and coffee both contain caffeine, Ravi had juice. Omar did not have tea, so Omar had coffee, which leaves tea for Lena, and tea is indeed hot.
+
+A store claims that its new advertising campaign increased sales because sales rose in the month after the campaign began. However, the campaign started in November, and sales usually rise before the holidays. A fair comparison would look at the same month in previous years or at similar stores without the campaign.
+
+To decide whether to repair an old laptop or buy a new one, compare the repair cost with the remaining useful life. If the repair costs half the price of a new machine but the laptop will only last one more year, buying new may be cheaper per year of use, even though the upfront cost is higher.
+
+If every square is a rectangle, and some rectangles are not squares, then it is still true that every square has four right angles, because all rectangles do. It does not follow, however, that every shape with four right angles is a square.
+
+A puzzle says a farmer must cross a river with a wolf, a goat and a cabbage, carrying only one at a time. The wolf cannot be left alone with the goat, and the goat cannot be left alone with the cabbage. The solution is to take the goat first, return, take the wolf, bring the goat back, take the cabbage, return, and finally take the goat again.
