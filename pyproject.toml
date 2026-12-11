@@ -7,7 +7,7 @@ name = "snugllm"
 version = "0.1.1"
 description = "Find the biggest LLM that fits your RAM or VRAM, and get the Ollama command to run it."
 authors = [{ name = "SnugLLM contributors" }]
-keywords = ["llm", "ollama", "local-llm", "gguf", "quantization", "vram", "mlx", "apple-silicon", "pruning"]
+keywords = ["llm", "ollama", "local-llm", "gguf", "llama-cpp", "quantization", "vram", "ram", "gpu", "apple-silicon", "windows"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
