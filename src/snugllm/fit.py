@@ -72,6 +72,20 @@ def _nvidia_gpu() -> tuple[str, int] | None:
 OS_NAMES = {"windows": "Windows", "mac": "Darwin", "linux": "Linux"}
 
 
+def _is_apple_silicon() -> bool:
+    """True on an Apple-Silicon Mac, including a Python running under Rosetta (which reports x86_64)."""
+    if platform.machine() == "arm64":
+        return True
+    if platform.system() != "Darwin":
+        return False
+    try:
+        out = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True,
+                             timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return out == "1"
+
+
 def machine(ram_gb: float | None = None, vram_gb: float | None = None, os_name: str | None = None) -> dict:
     """Memory Ollama can use here. Overrides (RAM, NVIDIA GPU memory, OS) plan for another computer."""
     if os_name is not None and os_name not in OS_NAMES:
@@ -80,7 +94,7 @@ def machine(ram_gb: float | None = None, vram_gb: float | None = None, os_name: 
     if other and ram_gb is None:
         raise FitError("Planning for another kind of computer needs its RAM too (--ram).")
     system = OS_NAMES[os_name] if os_name else platform.system()
-    apple = system == "Darwin" and (os_name == "mac" or platform.machine() == "arm64")
+    apple = system == "Darwin" and (os_name == "mac" or _is_apple_silicon())
     if apple and vram_gb is not None and os_name is None:
         raise FitError("A Mac shares its memory with the GPU. To plan for a PC, add --os windows or --os linux.")
     if ram_gb is not None:
@@ -166,37 +180,45 @@ def assess(options: list[dict], arch: dict | None, m: dict, context: int = 4096,
     limit = arch.get("max_context") if arch else max((o.get("max_context") or 0 for o in options), default=0)
     if limit:
         context = min(context, limit)
-    kv = kv_cache_bytes(arch, context, kv_type)
     rows = []
     for o in options:
+        kv = kv_cache_bytes(o.get("arch") or arch, context, kv_type)  # a row may carry its own layout
         total = total_bytes(o["weights_bytes"], kv, context)
         rows.append({**o, "kv_bytes": kv, "total_bytes": total, "tier": tier(total, m)})
     usable = [r for r in rows if r["tier"] != "no"]
     # Full precision is slower and gains almost nothing: recommend it only when nothing quantized exists.
     quantized = [r for r in usable if not FULL_PRECISION.search(r["label"])]
     # The estimate can be off by a few percent, so recommend an option with 10% to spare when one exists.
-    roomy = [r for r in (quantized or usable) if _has_headroom(r, m)]
-    best = max(roomy or quantized or usable, key=lambda r: (TIER_RANK[r["tier"]], r["weights_bytes"]), default=None)
+    # The verdict comes first: a snug fit on the GPU still beats a roomy split between GPU and CPU.
+    pool = quantized or usable
+    top = [r for r in pool if TIER_RANK[r["tier"]] == max((TIER_RANK[p["tier"]] for p in pool), default=0)]
+    best = max([r for r in top if _has_headroom(r, m)] or top, key=lambda r: r["weights_bytes"], default=None)
     tight = [r for r in rows if r["tier"] != "no" and best and r["weights_bytes"] > best["weights_bytes"]
              and (r["tier"] == "tight" or not _has_headroom(r, m)) and not FULL_PRECISION.search(r["label"])]
-    result = {"machine": m, "context": context, "kv_type": kv_type, "rows": rows, "context_known": arch is not None,
+    result = {"machine": m, "context": context, "kv_type": kv_type, "rows": rows, "context_known": all(o.get("arch") or arch for o in options),
+              "context_partial": any(o.get("arch") for o in options) and not all(o.get("arch") or arch for o in options),
               "recommended": best["label"] if best else None, "max_context": None,
               "tight_alternative": max(tight, key=lambda r: r["weights_bytes"])["label"] if tight else None}
-    if best and arch:
-        limit = arch.get("max_context") or CONTEXTS[-1]
+    best_arch = (best.get("arch") or arch) if best else None
+    if best and best_arch:
+        limit = best_arch.get("max_context") or CONTEXTS[-1]
         fitting = [c for c in CONTEXTS if c <= limit and
-                   tier(total_bytes(best["weights_bytes"], kv_cache_bytes(arch, c, kv_type)), m) == best["tier"]]
+                   tier(total_bytes(best["weights_bytes"], kv_cache_bytes(best_arch, c, kv_type)), m) == best["tier"]]
         result["max_context"] = max(fitting, default=None)
     return result
 
 
 def advise(target: str, *, context: int = 4096, ram_gb: float | None = None, vram_gb: float | None = None,
-           os_name: str | None = None, api=None, fetch=None) -> dict:
+           os_name: str | None = None, api=None, fetch=None, registry=None) -> dict:
     """Assess a Hugging Face repo ('org/name') or an Ollama library model ('qwen3' or 'qwen3:8b')."""
+    numbers = [context] + [v for v in (ram_gb, vram_gb) if v is not None]
+    if not all(math.isfinite(v) for v in numbers) or context <= 0 or (ram_gb is not None and ram_gb <= 0) \
+            or (vram_gb is not None and vram_gb < 0):
+        raise FitError("--context and --ram must be above zero, and --vram cannot be negative.")
     m = machine(ram_gb, vram_gb, os_name)
-    options, arch, source = _options(target, api=api, fetch=fetch)
+    options, arch, source = _options(target, api=api, fetch=fetch, registry=registry)
     result = assess(options, arch, m, context)
-    if arch and (not result["recommended"] or _tier_of(result) != "fast"):
+    if (arch or any(o.get("arch") for o in options)) and (not result["recommended"] or _tier_of(result) != "fast"):
         smaller = assess(options, arch, m, context, "q8_0")
         if _rank(smaller) > _rank(result):
             result = {**smaller, "kv_suggested": True}
@@ -220,7 +242,7 @@ def _rank(result: dict) -> tuple:
     return (TIER_RANK[best["tier"]], best["weights_bytes"]) if best else (0, 0)
 
 
-def _options(target: str, *, api=None, fetch=None) -> tuple[list[dict], dict | None, str]:
+def _options(target: str, *, api=None, fetch=None, registry=None) -> tuple[list[dict], dict | None, str]:
     target = target.strip()
     if "/" in target and not target.startswith("hf.co/"):
         return _hf_options(target, api)
@@ -247,7 +269,35 @@ def _options(target: str, *, api=None, fetch=None) -> tuple[list[dict], dict | N
                         "aliases": sorted(t["tag"].split(":", 1)[1] for t in same if t is not r)})
     if not options:
         raise FitError(f"ollama.com lists no downloadable sizes for '{target}'.")
+    _add_layouts(name, options, rows, registry, offline=fetch is not None)
     return options, None, "ollama"
+
+
+_QUANT_SUFFIX = re.compile(r"-(?:i?q\d\w*|fp16|bf16|f16|fp32|f32)$", re.I)
+
+
+def _add_layouts(name: str, options: list[dict], rows: list[dict], registry, offline: bool) -> None:
+    """Attach the real layer layout to each Ollama option, one lookup per model size (8b, 8b-q8_0 and
+    8b-fp16 share a layout). A failed lookup leaves the rule-of-thumb estimate for that size."""
+    if registry is None:
+        if offline:  # tests and callers that supply their own pages stay off the network
+            return
+        from .io import ollama_layout
+        registry = ollama_layout.layouts
+    sizes: dict[str, list[dict]] = {}
+    for o in options:
+        tag = o["label"].split(":", 1)[1] if ":" in o["label"] else "latest"
+        sizes.setdefault(_QUANT_SUFFIX.sub("", tag), []).append(o)
+    probe = {key: min(group, key=lambda o: o["weights_bytes"])["label"].split(":", 1)[-1] for key, group in sizes.items()}
+    try:
+        found = registry(name, sorted(set(probe.values())))
+    except Exception:  # noqa: BLE001 - the layout is a refinement; never fail the whole answer for it
+        return
+    for key, group in sizes.items():
+        arch = found.get(probe[key])
+        for o in group:
+            if arch:
+                o["arch"] = arch
 
 
 def _hf_options(repo: str, api=None) -> tuple[list[dict], dict | None, str]:
@@ -308,7 +358,8 @@ def setup_commands(result: dict, target: str, source: str) -> dict:
         if os_name == "Windows":
             out["env"] = [f"setx {k} {v}" for k, v in pairs] + ["Quit Ollama from the system tray and start it again."]
         elif os_name == "macOS":
-            out["env"] = [f"launchctl setenv {k} {v}" for k, v in pairs] + ["Quit the Ollama app and open it again."]
+            out["env"] = [f"launchctl setenv {k} {v}" for k, v in pairs] + [
+                "Quit the Ollama app and open it again. This lasts until you restart the Mac; run it again then."]
         else:
             out["env"] = ["sudo systemctl edit ollama   # add under [Service]:"] + \
                 [f'Environment="{k}={v}"' for k, v in pairs] + ["sudo systemctl restart ollama"]

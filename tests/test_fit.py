@@ -174,3 +174,53 @@ def test_fit_list_hides_full_precision_and_dated_builds_until_all(capsys):
     cli.print_fit(r, show_all=True)
     everything = capsys.readouterr().out
     assert "fp16" in everything and "2507" in everything and "m:70b" in everything
+
+
+def test_a_snug_gpu_fit_beats_a_roomy_split_between_gpu_and_cpu():
+    m = machine(32, vram_gb=8, os="Linux")
+    r = fit.assess([option("Q4_K_M", 6), option("Q8_0", 10)], None, m)
+    assert [row["tier"] for row in r["rows"]] == ["fast", "split"]
+    assert r["recommended"] == "Q4_K_M"
+
+
+def test_impossible_inputs_are_refused():
+    for bad in ({"context": 0}, {"context": -1}, {"ram_gb": 0}, {"ram_gb": -8}, {"vram_gb": -1}):
+        with pytest.raises(fit.FitError):
+            fit.advise("qwen3", fetch=lambda path: TAGS, **bad)
+
+
+def test_a_rosetta_python_on_an_apple_silicon_mac_is_still_apple_silicon(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(fit.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(fit.platform, "system", lambda: "Darwin")
+    run = lambda out: lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out)  # noqa: E731
+    monkeypatch.setattr(fit.subprocess, "run", run("1\n"))
+    assert fit._is_apple_silicon()
+    monkeypatch.setattr(fit.subprocess, "run", run(""))  # an Intel Mac: the key does not exist
+    assert not fit._is_apple_silicon()
+
+    def broken(*a, **k):
+        raise OSError("no sysctl")
+    monkeypatch.setattr(fit.subprocess, "run", broken)
+    assert not fit._is_apple_silicon()
+
+
+def test_messages_name_the_right_next_step(capsys):
+    from snugllm import cli
+    m = machine(16, vram_gb=8)
+    for source, fragment in (("huggingface", "snugllm build-gguf org/m --quant Q4_K_M"), ("ollama", "Search for a GGUF")):
+        r = fit.assess([{**option("Q4_K_M", 4), "run": None}], None, m)
+        r.update(target="org/m", source=source, setup=fit.setup_commands(r, "org/m", source))
+        cli.print_fit(r)
+        assert fragment in capsys.readouterr().out
+    mac = fit.setup_commands({"machine": {"os": "macOS"}, "rows": [], "recommended": None, "context": 4096,
+                              "kv_suggested": True, "kv_type": "q8_0"}, "m", "ollama")
+    assert any("until you restart the Mac" in line for line in mac["env"])
+
+
+def test_version_flag_matches_the_package(capsys):
+    import pytest as _pytest
+    from snugllm import __version__, cli
+    with _pytest.raises(SystemExit) as e:
+        cli.main(["--version"])
+    assert e.value.code == 0 and f"snugllm {__version__}" in capsys.readouterr().out

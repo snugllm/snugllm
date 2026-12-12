@@ -404,7 +404,7 @@ $("#localModels").onclick = (e) => {
 // ------------------------------------------------------------- fit advisor
 const TIER = { fast: "Runs on the GPU", split: "Runs on GPU + CPU: slower", cpu: "Runs on the CPU: slower",
   tight: "Only with other apps closed", no: "Does not fit" };
-const memGB = (b) => `${(b / 2 ** 30).toFixed(1)} GB`;
+const memGB = (b) => `${(b / 2 ** 30).toFixed(1)} GiB`;
 function fitQuery(target) {
   const q = { context: $("#fitContext").value || "4096", ram: $("#fitRam").value, vram: $("#fitVram").value,
     os: $("#fitRam").value ? $("#fitOs").value : "", target };
@@ -442,6 +442,7 @@ function renderFit(r) {
   const fits = sorted.filter((x) => x.tier !== "no"), too = sorted.filter((x) => x.tier === "no");
   const head = `<thead><tr><th>Size / quantization</th><th>Download</th><th>Memory needed</th><th>On ${planned}</th></tr></thead>`;
   const ctx = r.context_known ? `${r.context} tokens of context (${r.kv_type} cache)`
+    : r.context_partial ? "context memory estimated for some sizes: their layout could not be read"
     : "context memory estimated: this source does not publish the model layout";
   let next;
   if (!r.recommended) {

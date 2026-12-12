@@ -127,7 +127,7 @@ def model_page(name: str, results: list[tuple[str, dict]], base_url: str) -> str
                     f'<div><span class="v fit-{tier}">{e(VERDICTS[tier])}</span>'
                     f'<span class="gauge fit-{tier}" role="img" aria-label="{pct}% of the memory available for a model">'
                     f'<i style="width:{pct}%"></i></span></div></div>')
-    sizes = [[o["label"], f"{o['weights_bytes'] / GIB:.1f} GB", f"{o['total_bytes'] / GIB:.1f} GB"]
+    sizes = [[o["label"], f"{o['weights_bytes'] / GIB:.1f} GiB", f"{o['total_bytes'] / GIB:.1f} GiB"]
              for o in results[0][1]["rows"]]
     safe = e(name)
     body = (f'<p class="eyebrow">Will it run? / Ollama / {CONTEXT}-token context</p>'

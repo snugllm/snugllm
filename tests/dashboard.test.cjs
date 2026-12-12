@@ -439,7 +439,7 @@ test("Will it run? shows the memory verdict, the recommendation and copyable Oll
     };
   });
   await new Promise(setImmediate);
-  assert.match(ui.el("#machine").textContent, /Windows · 16.0 GB RAM/);
+  assert.match(ui.el("#machine").textContent, /Windows · 16.0 GiB RAM/);
   await ui.el("#hubResults").onclick({target: {closest: (sel) => sel === "button[data-fit]" ? {dataset: {fit: "qwen3"}} : null}});
   assert.deepEqual(asked, ["/api/fit?context=4096&target=qwen3"]);
   const html = ui.el("#fitOut").innerHTML;

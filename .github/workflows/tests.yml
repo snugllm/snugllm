@@ -27,3 +27,36 @@ jobs:
       - run: snugllm --help
       - run: python -m pytest -q
       - run: node --test tests/dashboard.test.cjs
+
+  wheel:
+    # The published wheel, not the source tree: it must carry the dashboard and fonts and start up.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - run: python -m build --wheel
+      - name: The wheel contains the dashboard files and the fonts
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          need = ["snugllm/server/web/index.html", "snugllm/server/web/app.js", "snugllm/server/web/style.css",
+                  "snugllm/server/web/fonts/ibm-plex-sans-latin-400-normal.woff2", "snugllm/_data"]
+          missing = [n for n in need if not any(x == n or x.startswith(n + "/") for x in names)]
+          assert not missing, missing
+          PY
+      - name: Install the wheel in a clean environment and start the dashboard
+        run: |
+          python -m venv "$RUNNER_TEMP/w"
+          "$RUNNER_TEMP/w/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          ./w/bin/snugllm --version
+          ./w/bin/snugllm fit --help > /dev/null
+          ./w/bin/snugllm serve --no-browser --port 8765 &
+          sleep 4
+          curl -sf http://127.0.0.1:8765/ | grep -q SnugLLM
+          curl -sf -o /dev/null -D - http://127.0.0.1:8765/static/fonts/ibm-plex-sans-latin-400-normal.woff2 | grep -qi "content-type: font/woff2"
+          curl -sf -o /dev/null -D - http://127.0.0.1:8765/ | grep -qi "x-frame-options: DENY"

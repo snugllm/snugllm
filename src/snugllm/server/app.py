@@ -84,6 +84,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")  # no other site may frame the dashboard and trick a click
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'; default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -101,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
             if u.path.startswith("/static/"):
                 f = (WEB / u.path[len("/static/"):]).resolve()
-                if WEB.resolve() not in f.parents or not f.exists():
+                if WEB.resolve() not in f.parents or not f.is_file():
                     return self._send(404, {"error": "not found"})
                 if f.suffix == ".woff2":
                     return self._send(200, f.read_bytes(), "font/woff2")

@@ -49,7 +49,7 @@ def test_out_of_bounds_offsets_rejected(tmp_path):
 
 
 def test_numpy_dequantize_matches_mlx():
-    mx = pytest.importorskip("mlx.core")
+    mx = pytest.importorskip("mlx.core", exc_type=ImportError)  # also skips where Metal is unavailable
     w = mx.random.normal((8, 64))
     wq, s, b = mx.quantize(w, group_size=32, bits=4)
     ref = np.array(mx.dequantize(wq, s, b, group_size=32, bits=4))

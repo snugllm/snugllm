@@ -33,13 +33,18 @@ cache makes a model fit, it prints the Ollama settings that turn it on.
 
 ## How far to trust the numbers
 
-They are estimates: weights, plus context (KV) cache, plus runtime overhead.
+They are estimates: weights, plus context (KV) cache, plus runtime overhead. Sizes are in GiB (1024³ bytes), the
+unit Ollama and llama.cpp report, so they run about 7% below the decimal "GB" on ollama.com.
 
 - Hugging Face models use the real layer layout from `config.json`.
-- Ollama library pages don't publish the layout, so context memory is a rule of thumb: a 15% margin up to
-  4096 tokens, plus an allowance for longer contexts. Trust it less than the Hugging Face figures.
-- RAM is detected on macOS, Windows and Linux. GPU memory is detected for NVIDIA cards only; for others, pass
-  `--ram` and `--vram`.
+- Ollama library models: SnugLLM reads the real layout from Ollama's registry (a few hundred KB per size). If
+  that fails, for example offline, it falls back to a rule of thumb (a 15% margin up to 4096 tokens, plus an
+  allowance for longer contexts) and says so. The rule is too low for older models without grouped-query
+  attention at long context, so trust it less. Set `SNUGLLM_NO_REGISTRY=1` to skip the registry lookup.
+- The recommendation keeps 10% of memory spare, because the estimate can be a few percent off.
+- On a Mac the GPU limit is assumed to be 75% of RAM, which is unverified for Macs with 36 GB or less.
+- RAM is detected on macOS, Windows and Linux. GPU memory is detected for NVIDIA cards only; for others,
+  pass `--ram` and `--vram`.
 
 If a verdict is wrong on your machine, please [report it](https://github.com/snugllm/snugllm/issues/new?template=fit_report.yml).
 Real reports are how the estimates get better.

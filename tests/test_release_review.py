@@ -116,3 +116,25 @@ def test_serve_opens_the_browser_only_when_asked(monkeypatch):
     assert opened == []
     app.serve("127.0.0.1", 8765, open_browser=True)
     assert opened == ["http://127.0.0.1:8765"]
+
+
+def test_dashboard_refuses_framing_and_directory_requests():
+    import threading
+    import urllib.error
+    import urllib.request
+    from snugllm.server import app
+    try:
+        srv = app.make_server("127.0.0.1", 0)
+    except PermissionError:
+        pytest.skip("this sandbox does not allow listening on a local port")
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        r = urllib.request.urlopen(f"http://127.0.0.1:{port}/")
+        assert r.headers["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/static/fonts")
+        assert e.value.code == 404
+    finally:
+        srv.shutdown()
+        srv.server_close()

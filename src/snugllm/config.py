@@ -35,6 +35,6 @@ def db_path() -> Path:
 def data_dir() -> Path:
     """Built-in calibration/holdout data (repo checkout or installed wheel)."""
     repo = Path(__file__).resolve().parents[2] / "data"
-    if repo.exists():
+    if repo.exists() and (repo.parent / "pyproject.toml").exists():  # a checkout, not a stray folder near site-packages
         return repo
     return Path(str(resources.files("snugllm") / "_data"))

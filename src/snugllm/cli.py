@@ -279,11 +279,12 @@ TIER_TEXT = {"fast": "runs on the GPU", "split": "runs on GPU + CPU: slower", "c
 def print_fit(r: dict, show_all: bool = False) -> None:
     from .fit import FULL_PRECISION
     m = r["machine"]
-    gb = lambda b: f"{b / 2**30:.1f} GB"  # noqa: E731
+    gb = lambda b: f"{b / 2**30:.1f} GiB"  # noqa: E731
     gpu = f", GPU {m['gpu']}" + (f" {gb(m['vram_bytes'])}" if m["vram_bytes"] else "") if m["gpu"] else ", no supported GPU"
     _say(f"{'Planning for' if m.get('planned') else 'This computer'}: {m['os']}, {gb(m['memory_bytes'])} RAM{gpu}. "
          f"About {gb(m['ram_budget_bytes'])} of RAM is left for a model after the system and apps.")
     context = f"with {r['context']} tokens of context ({r['kv_type']} cache)" if r["context_known"] else \
+        "(context memory estimated for some sizes: their layout could not be read)" if r.get("context_partial") else \
         "(context memory estimated: the model layout isn't published)"
     _say(f"{r['target']}: memory needed {context}:")
     rows = sorted(r["rows"], key=lambda row: row["weights_bytes"])
@@ -317,13 +318,18 @@ def print_fit(r: dict, show_all: bool = False) -> None:
         _say(f"Also possible if you close other apps first: {r['tight_alternative']}")
     setup = r["setup"]
     if r.get("kv_suggested"):
-        _say("It fits only with a compressed context cache. Turn that on once:")
+        _say("It fits only with a compressed context cache. Turn that on, then restart Ollama:")
         for line in setup["env"]:
             _say("    " + line)
     if setup["run"]:
         _say("Run it:\n    " + setup["run"])
     else:
-        _say("No GGUF build of this repo exists yet, so Ollama cannot run it directly. Search for a GGUF version.")
+        if r.get("source") == "huggingface":
+            quant = r["recommended"] if r["recommended"] in ("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K") else "Q8_0"
+            _say(f"This repository has no GGUF file. Build one for Ollama with: snugllm build-gguf {r['target']} --quant {quant}")
+        else:
+            _say("Ollama cannot run this one directly (its name has characters a command cannot carry). "
+                 "Search for a GGUF version.")
     if setup["modelfile"]:
         _say(f"To keep the {r['context']}-token context, save this as Modelfile and run `ollama create my-model -f Modelfile`:")
         for line in setup["modelfile"].splitlines():
@@ -336,6 +342,8 @@ def main(argv=None) -> None:
             stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser("snugllm", description="Find the biggest LLM your computer can run, and shrink models to fit.")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
+    from . import __version__
+    ap.add_argument("--version", action="version", version=f"snugllm {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def model_arg(p):
@@ -628,7 +636,7 @@ def main(argv=None) -> None:
             if pv["choices"] and not a.file:
                 _say(f"{a.repo} is a GGUF repo. Re-run with --file <name>:")
                 for c in pv["choices"]:
-                    _say(f"  {c['name']:<60} {c['bytes'] / GiB:7.2f} GB" + ("" if c["fits"] else "  (not enough disk)"))
+                    _say(f"  {c['name']:<60} {c['bytes'] / GiB:7.2f} GiB" + ("" if c["fits"] else "  (not enough disk)"))
                 sys.exit(2)
             out(hub.download(a.repo, a.file, progress=_progress))
         elif a.cmd == "models":
@@ -656,7 +664,7 @@ def main(argv=None) -> None:
             r = gguf_build.build(source, a.quant, name=a.name, context=a.context, register=not a.no_ollama,
                                  progress=_status_line())
             sys.stderr.write("\n")
-            _say(f"GGUF: {r['gguf']} ({r['bytes'] / 2**30:.2f} GB)")
+            _say(f"GGUF: {r['gguf']} ({r['bytes'] / 2**30:.2f} GiB)")
             if r["ollama"]:
                 _say(f"Added to Ollama. Run it:\n    ollama run {r['ollama']}")
         elif a.cmd == "search-ollama":
@@ -677,7 +685,7 @@ def main(argv=None) -> None:
             from . import hub
             for r in hub.search(a.query, a.format, a.limit, all_tasks=a.all_tasks):
                 params = f"{r['params'] / 1e9:6.1f}B" if r["params"] else "      ?"
-                size = f"{r['size_bytes'] / GiB:7.2f} GB" if r.get("size_bytes") else "      ? GB"
+                size = f"{r['size_bytes'] / GiB:7.2f} GiB" if r.get("size_bytes") else "      ? GiB"
                 _say(f"{r['repo']:<60} {r['format']:<12} {params} {size} {r['downloads'] or 0:>10,} downloads")
         elif a.cmd == "import-ollama":
             from .execution.import_ollama import import_ollama
