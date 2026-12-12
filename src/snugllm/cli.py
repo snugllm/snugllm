@@ -443,6 +443,11 @@ def main(argv=None) -> None:
     p.add_argument("--vram", type=float, help="plan for another computer: its NVIDIA GPU memory in GB")
     p.add_argument("--os", choices=("windows", "mac", "linux"), help="plan for another kind of computer (needs --ram)")
     p.add_argument("--all", action="store_true", help="also list the options that do not fit")
+    p = sub.add_parser("fit-report", help="compare SnugLLM's estimate with the memory Ollama really used for a loaded "
+                       "model, ready to paste into a fit report")
+    p.add_argument("tag", help="Ollama tag that is loaded (see `ollama ps`), e.g. qwen3:8b")
+    p.add_argument("--context", type=int, default=4096, help="context length (used with --load; default 4096)")
+    p.add_argument("--load", action="store_true", help="load the model in Ollama at --context first")
     p = sub.add_parser("build-gguf", help="turn a full-precision safetensors model into a quantized GGUF and add it "
                        "to Ollama (downloads llama.cpp and its converter on first use)")
     p.add_argument("source", help="model folder, or a downloaded Hugging Face repo (org/name)")
@@ -451,6 +456,12 @@ def main(argv=None) -> None:
     p.add_argument("--context", type=int, help="context length to store in the Ollama Modelfile")
     p.add_argument("--no-ollama", action="store_true", help="only build the GGUF file")
     p.add_argument("--yes", action="store_true", help="skip the first-use download confirmation")
+    for name, hlp in (("pack", "losslessly compress a .gguf or .safetensors file for storage or transfer "
+                       "(it must be unpacked before use, so it saves disk space, not memory)"),
+                      ("unpack", "restore the original file from a .snug archive")):
+        p = sub.add_parser(name, help=hlp)
+        p.add_argument("file")
+        p.add_argument("-o", "--out", help="output file (default: next to the input)")
     p = sub.add_parser("search-ollama", help="search the ollama.com library (network)")
     p.add_argument("query")
     p = sub.add_parser("pull-ollama", help="pull an Ollama tag with the local Ollama service (network)")
@@ -651,6 +662,9 @@ def main(argv=None) -> None:
         elif a.cmd == "fit":
             from .fit import advise
             print_fit(advise(a.target, context=a.context, ram_gb=a.ram, vram_gb=a.vram, os_name=a.os), show_all=a.all)
+        elif a.cmd == "fit-report":
+            from .report import build_report, print_report
+            print_report(build_report(a.tag, a.context, do_load=a.load), say=_say)
         elif a.cmd == "build-gguf":
             from .execution import gguf_build
             from .io.checkpoint import resolve_model_path
@@ -665,8 +679,19 @@ def main(argv=None) -> None:
                                  progress=_status_line())
             sys.stderr.write("\n")
             _say(f"GGUF: {r['gguf']} ({r['bytes'] / 2**30:.2f} GiB)")
+            _say(f"Note: {r['quant']} is lossy. The weights are approximated, not identical to the original.")
             if r["ollama"]:
                 _say(f"Added to Ollama. Run it:\n    ollama run {r['ollama']}")
+        elif a.cmd in ("pack", "unpack"):
+            from .io import pack
+            r = getattr(pack, a.cmd)(a.file, a.out, progress=_status_line())
+            sys.stderr.write("\n")
+            if a.cmd == "pack":
+                _say(f"Packed and verified: {r['archive']}")
+                _say(f"{r['size'] / 2**30:.2f} GiB -> {r['packed'] / 2**30:.2f} GiB "
+                     f"({100 * r['packed'] / r['size']:.1f}% of the original, which was not changed)")
+            else:
+                _say(f"Restored and verified: {r['file']} ({r['size'] / 2**30:.2f} GiB)")
         elif a.cmd == "search-ollama":
             from .io import ollama_library
             for r in ollama_library.search(a.query):

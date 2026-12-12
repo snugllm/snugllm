@@ -46,8 +46,17 @@ unit Ollama and llama.cpp report, so they run about 7% below the decimal "GB" on
 - RAM is detected on macOS, Windows and Linux. GPU memory is detected for NVIDIA cards only; for others,
   pass `--ram` and `--vram`.
 
-If a verdict is wrong on your machine, please [report it](https://github.com/snugllm/snugllm/issues/new?template=fit_report.yml).
-Real reports are how the estimates get better.
+Real reports are how the estimates get better, and right estimates help as much as wrong ones. Load a model
+in Ollama, then run:
+
+```bash
+snugllm fit-report qwen3:8b                         # model already loaded (ollama run qwen3:8b)
+snugllm fit-report qwen3:8b --load --context 8192   # load it at this context first
+```
+
+It compares SnugLLM's estimate with the memory Ollama really used (`ollama ps`) and prints a link that opens a
+pre-filled [fit report](https://github.com/snugllm/snugllm/issues/new?template=fit_report.yml). Nothing is sent
+until you press Submit.
 
 ## Prefer clicking? Use the dashboard
 
@@ -71,9 +80,11 @@ Use `--port 9000` for another port, or `--no-browser` if you do not want the bro
 |---|---|
 | `snugllm serve`: the dashboard above | macOS, Windows, Linux |
 | `snugllm build-gguf`: turn a full-precision model into a quantized GGUF in Ollama | see the guide |
+| `snugllm pack` / `unpack`: smaller weight files that restore byte for byte (saves disk, not memory) | macOS, Windows, Linux |
 | Pruning lab: remove layers or MoE experts on a disposable copy, measure the quality loss, export only if it passes | Apple Silicon (MLX) |
 
-For the pruning lab, install the extra: `pipx install 'snugllm[mlx]'`.
+For the pruning lab, install the extra: `pipx install 'snugllm[mlx]'`. For `pack` on Python older than 3.14:
+`pipx install 'snugllm[pack]'`.
 
 The original checkpoint is never modified. See the [full guide](https://github.com/snugllm/snugllm/blob/main/docs/GUIDE.md) for every command.
 

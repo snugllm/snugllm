@@ -64,7 +64,9 @@ def _value(f, kind: int, keep: bool = True):
 
 
 def read_header(path: str | Path) -> dict:
-    """Return {version, metadata, tensors: [(name, dims, type_name)]} for one GGUF file."""
+    """Return {version, metadata, tensors: [(name, dims, type_name)], offsets, data_start} for one GGUF file.
+
+    `offsets` are each tensor's position after `data_start`, in the order of `tensors`."""
     with open(path, "rb") as f:
         if _read(f, 4) != b"GGUF":
             raise GGUFError(f"{path} is not a GGUF file.")
@@ -79,7 +81,7 @@ def read_header(path: str | Path) -> dict:
             key = _string(f)
             (kind,) = struct.unpack("<I", _read(f, 4))
             metadata[key] = _value(f, kind)
-        tensors = []
+        tensors, offsets = [], []
         for _ in range(n_tensors):
             name = _string(f)
             (n_dims,) = struct.unpack("<I", _read(f, 4))
@@ -87,9 +89,11 @@ def read_header(path: str | Path) -> dict:
                 raise GGUFError("Implausible tensor rank in GGUF header.")
             dims = struct.unpack(f"<{n_dims}Q", _read(f, 8 * n_dims))
             (ggml_type,) = struct.unpack("<I", _read(f, 4))
-            _read(f, 8)  # data offset
+            offsets.append(struct.unpack("<Q", _read(f, 8))[0])
             tensors.append((name, dims, GGML_TYPES.get(ggml_type, f"type{ggml_type}")))
-    return {"version": version, "metadata": metadata, "tensors": tensors}
+        align = metadata.get("general.alignment") or 32
+        data_start = (f.tell() + align - 1) // align * align
+    return {"version": version, "metadata": metadata, "tensors": tensors, "offsets": offsets, "data_start": data_start}
 
 
 def resolve(path: str | Path) -> list[Path] | None:

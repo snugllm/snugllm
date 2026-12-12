@@ -76,6 +76,20 @@ layout, so their context memory is estimated with a 15% margin; Hugging Face mod
 from `config.json`. The dashboard's first screen offers the same check as **Will it run?** on every
 search result.
 
+### Check an estimate against reality
+
+```bash
+snugllm fit-report qwen3:8b                         # the model is loaded (ollama run qwen3:8b)
+snugllm fit-report qwen3:8b --load --context 8192   # load it at this context first, without generating
+```
+
+`fit-report` reads the memory Ollama really uses for a loaded model (`ollama ps`: total and the part on the GPU),
+runs the same estimate as `fit` for that tag and context, and prints both with the difference in percent.
+It also prints a link that opens a pre-filled fit report on GitHub. Nothing leaves your computer unless you
+open the link and press Submit. If Ollama doesn't report the loaded context length, the report says so; use
+`--load` for an exact comparison. Models that are neither in the Ollama library nor on Hugging Face can't be
+estimated.
+
 ### Build a GGUF for Ollama
 
 ```bash
@@ -85,6 +99,22 @@ snugllm build-gguf Qwen/Qwen3-0.6B --quant Q4_K_M
 
 The first run asks before downloading llama.cpp and its converter (about 1-2 GB). An existing Ollama model is
 never replaced. Models that need their own Python code, and already quantized models, are refused.
+
+Every quantization `build-gguf` makes is lossy: the weights are approximated, not identical to the original.
+
+### Pack a model file without loss
+
+```bash
+pip install 'snugllm[pack]'          # adds zstd; not needed on Python 3.14 or newer
+snugllm pack model.safetensors       # writes model.safetensors.snug and checks that it restores exactly
+snugllm unpack model.safetensors.snug -o restored.safetensors
+```
+
+`pack` takes one `.gguf` or `.safetensors` file (pack each shard of a sharded model). The restored file is
+identical to the original, byte for byte, and `unpack` refuses a damaged archive. Neither command overwrites a
+file or changes its input. How much smaller the archive is depends on the model; already quantized weights
+barely shrink. Ollama and llama.cpp cannot load a `.snug` file, so this saves disk space and download size,
+not memory.
 
 ### Find and download a model
 

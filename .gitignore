@@ -15,3 +15,7 @@ site/
 /log
 *-report.txt
 docs/source/
+
+# benchmark runs: multi-GB downloads, converted models and raw logs
+bench/work/
+bench/results/

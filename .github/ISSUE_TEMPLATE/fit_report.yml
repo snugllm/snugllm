@@ -1,16 +1,23 @@
-name: Fit estimate was wrong
-description: The verdict or memory figure didn't match what happened on your machine
+name: Fit report
+description: Compare SnugLLM's estimate with the memory Ollama really used. Accurate results help as much as wrong ones.
 labels: [fit-report]
 body:
+  - type: markdown
+    attributes:
+      value: "Fastest way: load the model, then run `snugllm fit-report <tag>` (or `snugllm fit-report <tag> --load --context 8192`). It fills in this form for you."
   - type: input
+    id: command
     attributes: {label: Command, placeholder: snugllm fit qwen3 --context 8192}
     validations: {required: true}
   - type: textarea
+    id: output
     attributes: {label: SnugLLM output, render: text}
     validations: {required: true}
   - type: input
+    id: computer
     attributes: {label: Computer, placeholder: "OS, RAM, GPU and GPU memory"}
     validations: {required: true}
   - type: textarea
+    id: happened
     attributes: {label: What actually happened, description: "Include `ollama ps` output if the model loaded.", render: text}
     validations: {required: true}

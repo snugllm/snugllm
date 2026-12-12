@@ -1,0 +1,85 @@
+# SnugLLM benchmark manifest. Everything the run does comes from this file, so a result can be repeated.
+#
+# 30 models of 8B parameters and under, chosen for family variety and popularity (not a live download ranking).
+# `python -m snugbench preflight` checks every entry against Hugging Face before anything is downloaded.
+# Checked against the Hub API on 2026-12-12: all 30 exist and ship safetensors with no custom code (Phi-3.5 and
+# Phi-4-mini were dropped because they ship Python code, which SnugLLM will not convert). That check did not test
+# the converter's architecture list; `preflight` does.
+# Gated models (Llama, Gemma) need `huggingface-cli login` and an accepted licence; remove them to skip.
+
+models:
+  - Qwen/Qwen3-0.6B
+  - Qwen/Qwen3-1.7B
+  - Qwen/Qwen3-4B
+  - Qwen/Qwen3-8B
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - Qwen/Qwen2.5-1.5B-Instruct
+  - Qwen/Qwen2.5-3B-Instruct
+  - Qwen/Qwen2.5-7B-Instruct
+  - Qwen/Qwen2.5-Coder-7B-Instruct
+  - meta-llama/Llama-3.2-1B-Instruct
+  - meta-llama/Llama-3.2-3B-Instruct
+  - meta-llama/Llama-3.1-8B-Instruct
+  - google/gemma-2-2b-it
+  - google/gemma-3-1b-it
+  - google/gemma-3-4b-it
+  - tiiuae/Falcon3-3B-Instruct
+  - tiiuae/Falcon3-7B-Instruct
+  - mistralai/Mistral-7B-Instruct-v0.3
+  - HuggingFaceTB/SmolLM2-135M-Instruct
+  - HuggingFaceTB/SmolLM2-360M-Instruct
+  - HuggingFaceTB/SmolLM2-1.7B-Instruct
+  - HuggingFaceTB/SmolLM3-3B
+  - TinyLlama/TinyLlama-1.1B-Chat-v1.0
+  - deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B
+  - deepseek-ai/DeepSeek-R1-Distill-Qwen-7B
+  - deepseek-ai/DeepSeek-R1-Distill-Llama-8B
+  - ibm-granite/granite-3.3-2b-instruct
+  - ibm-granite/granite-3.3-8b-instruct
+  - allenai/OLMo-2-1124-7B-Instruct
+  - 01-ai/Yi-1.5-6B-Chat
+
+# The 16-bit file every quantization is compared against (f16 or bf16).
+base_type: f16
+
+# Full grid: every model x every quantization, at the baseline settings.
+quants: [Q8_0, Q6_K, Q5_K_M, Q5_K_S, Q4_K_M, Q4_K_S, Q4_0, Q3_K_M, Q3_K_S, Q2_K, IQ4_XS]
+
+baseline:
+  ngl: 99          # layers on the GPU (99 = all)
+  flash_attn: 1
+  kv: f16          # KV cache type: f16, q8_0 or q4_0
+  depth: 0         # tokens already in the context before measuring
+
+# One factor at a time, on the reference quantization of every model (a full grid of everything would take months).
+reference_quant: Q4_K_M
+sweep:
+  depth: [2048, 8192, 32768]   # skipped for models whose context window is shorter
+  kv: [q8_0, q4_0]
+  flash_attn: [0]
+  ngl: [0]                     # CPU only
+
+speed:
+  prompt_tokens: 512
+  gen_tokens: 128
+  repetitions: 5
+  cooldown_seconds: 15         # pause between runs so heat does not skew the next one
+
+quality:
+  # Text the models are scored on. The first download is hashed and pinned in results/models.lock.json.
+  eval_text_url: https://huggingface.co/datasets/ggml-org/ci/resolve/main/wikitext-2-raw-v1.zip
+  context: 512
+  chunks: 32
+  # A quantization "passes" when it stays this close to the 16-bit model. These are policy, not science.
+  max_mean_kld: 0.02
+  min_same_top_token_pct: 93
+
+# Measure SnugLLM's lossless packing on the downloaded weights, the 16-bit GGUF and the reference quantization.
+pack: true
+
+# Load the reference quantization of every model in Ollama and generate. The step fails if the running Ollama is
+# another version. It leaves `snugbench-*` models in Ollama. Remove this line to skip the check.
+ollama_version: "0.40.21"
+
+# What to keep on disk once a model is measured: all | reference | none (the 16-bit file is always removed).
+keep_ggufs: all

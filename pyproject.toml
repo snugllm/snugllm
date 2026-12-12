@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "snugllm"
-version = "0.1.1"
+version = "0.2.0"
 description = "Find the biggest LLM that fits your RAM or VRAM, and get the Ollama command to run it."
 authors = [{ name = "SnugLLM contributors" }]
 keywords = ["llm", "ollama", "local-llm", "gguf", "llama-cpp", "quantization", "vram", "ram", "gpu", "apple-silicon", "windows"]
@@ -26,7 +26,8 @@ dependencies = ["numpy>=1.24", "huggingface_hub>=0.24"]
 [project.optional-dependencies]
 mlx = ["mlx>=0.25", "mlx-lm>=0.24"]
 vlm = ["mlx-vlm>=0.8.3"]
-dev = ["pytest>=8.2"]
+pack = ["backports.zstd>=1.0; python_version < '3.14'"]
+dev = ["pytest>=8.2", "backports.zstd>=1.0; python_version < '3.14'"]
 
 [project.urls]
 Homepage = "https://github.com/snugllm/snugllm"
@@ -42,7 +43,7 @@ packages = ["src/snugllm"]
 "data" = "snugllm/_data"
 
 [tool.hatch.build.targets.sdist]
-only-include = ["src", "tests", "scripts", "data", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
+only-include = ["src", "tests", "scripts", "bench", "data", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -471,6 +471,7 @@ async function buildForOllama(repo, quant, local, context) {
     const run = job.result.ollama ? `ollama run ${job.result.ollama}` : null;
     $("#fitOut").innerHTML = `<div class="card fit"><div class="eyebrow">Ready in Ollama</div>
       <p><b>${esc(repo)}</b> built as ${esc(quant)} (${memGB(job.result.bytes)}).</p>
+      <p class="small muted">${esc(quant)} is lossy: the weights are approximated, not identical to the original.</p>
       ${run ? `<p class="small">Run it:</p>${copyLine(run)}` : `<p class="small">GGUF file: <code>${esc(job.result.gguf)}</code></p>`}</div>`;
     toast("Built for Ollama");
   }, "#hubJob");
