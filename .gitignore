@@ -11,7 +11,7 @@ workspace/
 
 .cdr/
 .claude/
-site/
+/site/
 /log
 *-report.txt
 docs/source/
@@ -19,3 +19,6 @@ docs/source/
 # benchmark runs: multi-GB downloads, converted models and raw logs
 bench/work/
 bench/results/
+
+# archify diagram sources and receipts
+.archify/

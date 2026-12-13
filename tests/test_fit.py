@@ -44,6 +44,7 @@ def test_sizes_and_quant_names():
     assert fit.quant_label("Qwen3-8B-Q4_K_M") == "Q4_K_M"
     assert fit.quant_label("qwen3-8b-iq3_xxs.gguf") == "IQ3_XXS"
     assert fit.quant_label("Qwen3-8B-BF16") == "BF16"
+    assert fit.quant_label("Inkling-2-Mini-NVFP4") == "NVFP4"
 
 
 def test_tiers_for_mac_cpu_only_pc_and_nvidia_pc():
@@ -120,6 +121,27 @@ def test_gguf_repo_uses_real_file_sizes_and_the_base_model_layout(tmp_path, monk
     assert q4["total_bytes"] == int(4.6 * GIB) + 512 * 2**20 + fit.OVERHEAD
     assert r["recommended"] == "Q4_K_M" and r["setup"]["run"] == "ollama run hf.co/org/m-GGUF:Q4_K_M"
     assert r["setup"]["modelfile"] == "FROM hf.co/org/m-GGUF:Q4_K_M\nPARAMETER num_ctx 4096\n"
+
+
+def test_gguf_repo_skips_helper_files_and_duplicate_k_names(tmp_path, monkeypatch):
+    # The file list of ggml-org/Qwen4-35B-A3B-GGUF and ggml-org/Inkling-2-Mini-GGUF (December 2026), sizes rounded.
+    monkeypatch.setattr(fit, "machine", lambda ram, vram, os_name: machine(48, apple=True, os="macOS"))
+    shards = [(f"Qwen4-35B-A3B-{q}-0000{i}-of-00003.gguf", int(gib * GIB))
+              for q, parts in (("Q2_K", (0.01, 21.85, 4.09)), ("Q4_K", (0.01, 26.07, 4.56)),
+                               ("Q4_K_M", (0.01, 26.07, 4.56)), ("Q8_0", (0.01, 39.69, 5.94)))
+              for i, gib in enumerate(parts, 1)]
+    helpers = [("mmproj-Qwen4-35B-A3B-Q8_0.gguf", int(0.57 * GIB)), ("mtp-Qwen4-35B-A3B-BF16.gguf", int(3.5 * GIB)),
+               ("mtp-Qwen4-35B-A3B-Q4_0.gguf", int(1.0 * GIB)), ("mtp-Qwen4-35B-A3B-Q8_0.gguf", int(1.9 * GIB))]
+    r = fit.advise("org/q-GGUF", api=FakeApi(tmp_path, shards + helpers, config=LLAMA_8B))
+    assert [row["label"] for row in r["rows"]] == ["Q2_K", "Q4_K_M", "Q8_0"]
+    q4 = next(row for row in r["rows"] if row["label"] == "Q4_K_M")
+    assert q4["run"] == "ollama run hf.co/org/q-GGUF:Q4_K_M"  # the three shards count as one choice
+    assert q4["weights_bytes"] == sum(size for name, size in shards if "-Q4_K_M-" in name)
+    files = [("Inkling-2-Mini-BF16.gguf", int(48.6 * GIB)), ("Inkling-2-Mini-IQ4_NL.gguf", int(16.4 * GIB)),
+             ("Inkling-2-Mini-NVFP4.gguf", int(16.4 * GIB)), ("Inkling-2-Mini-Q8_0.gguf", int(25.9 * GIB)),
+             ("imatrix.gguf", int(0.08 * GIB)), ("mmproj-Inkling-2-Mini-BF16.gguf", int(0.6 * GIB))]
+    r = fit.advise("org/i-GGUF", api=FakeApi(tmp_path, files, config=LLAMA_8B))
+    assert sorted(row["label"] for row in r["rows"]) == ["BF16", "IQ4_NL", "NVFP4", "Q8_0"]
 
 
 def test_compressed_context_cache_is_suggested_when_it_makes_the_difference(tmp_path, monkeypatch):

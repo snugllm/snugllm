@@ -6,6 +6,9 @@
   smoke      run the whole chain on one tiny model to confirm the tools accept our command lines
   run        do everything (resumable; --only REPO to limit it)
   report     write results/report.html, report.md and summary.json from what has been recorded
+  showcase   write results/showcase.html: the public page on what SnugLLM gets a reader, from the same records
+  published  big new models measured from their published GGUF files (results in results/published/);
+             --download-only fetches them and measures nothing, so it is safe beside a running `run`
 """
 from __future__ import annotations
 
@@ -31,7 +34,8 @@ def llama_tools(say=print) -> dict:
     missing = [n for n, p in found.items() if not p]
     if missing:
         raise SystemExit(f"llama.cpp {gguf_build.LLAMA_CPP_TAG} for this computer has no llama-{', llama-'.join(missing)}.")
-    return {"quantize": quantize, **found, "converter": (python, script)}
+    split = gguf_build._find(bin_dir, "llama-gguf-split")  # joins sharded files for Ollama (published models)
+    return {"quantize": quantize, **found, "converter": (python, script), **({"gguf_split": split} if split else {})}
 
 
 def check_repo(api, repo: str, supported: set[str]) -> dict:
@@ -73,11 +77,15 @@ def check_repo(api, repo: str, supported: set[str]) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser("snugbench", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["plan", "preflight", "setup", "smoke", "run", "report"])
+    ap.add_argument("command", choices=["plan", "preflight", "setup", "smoke", "run", "report", "showcase", "published"])
     ap.add_argument("--manifest", default=str(HERE / "manifest.yaml"))
     ap.add_argument("--work", default=str(HERE / "work"), help="downloads and converted models (large)")
     ap.add_argument("--results", default=str(HERE / "results"), help="job log, raw logs and the report")
     ap.add_argument("--only", action="append", help="limit `run` to this repo (repeatable)")
+    ap.add_argument("--site", action="store_true",
+                    help="`showcase`: also write docs/site/index.html, the project site's home page (commit it)")
+    ap.add_argument("--download-only", action="store_true",
+                    help="`published`: only download the files; safe while `run` is measuring")
     a = ap.parse_args(argv)
     m = mf.load(a.manifest)
     work, results = Path(a.work), Path(a.results)
@@ -114,12 +122,27 @@ def main(argv=None) -> int:
         return 0
 
     store = pipeline.Store(results / "jobs.jsonl")
+    published_store = pipeline.Store(results / "published" / "jobs.jsonl")  # empty when that track has not run
+    # extra Ollama loads of the same tags, if they were re-checked (results/published/recheck.json)
+    published_records = published_store.records + report.recheck_records(results / "published" / "recheck.json")
     if a.command == "report":
         env_file = results / "environment.json"
         environment = json.loads(env_file.read_text(encoding="utf-8")) if env_file.is_file() else {}
         summary = report.build(store.records, m, environment, pipeline.load_lock(results), results,
-                               Path(a.manifest).read_text(encoding="utf-8"))
+                               Path(a.manifest).read_text(encoding="utf-8"), published_records=published_records)
         print(f"wrote {results / 'report.html'} and report.md: {summary}")
+        return 0
+    if a.command == "showcase":
+        from . import showcase
+        env_file = results / "environment.json"
+        environment = json.loads(env_file.read_text(encoding="utf-8")) if env_file.is_file() else {}
+        summary = showcase.build(store.records, m, environment, results / "showcase.html",
+                                 published_records=published_records)
+        print(f"wrote {results / 'showcase.html'}: {summary}")
+        if a.site:
+            home = HERE.parent / "docs" / "site" / "index.html"
+            showcase.build(store.records, m, environment, home, site=True, published_records=published_records)
+            print(f"wrote {home}: commit it, then run the Model pages workflow to publish it")
         return 0
 
     from huggingface_hub import snapshot_download, HfApi
@@ -130,6 +153,9 @@ def main(argv=None) -> int:
         snapshot_download(repo, revision=sha, local_dir=str(dest),
                           allow_patterns=["*.json", "*.safetensors", "*.model", "*.txt", "*.tiktoken", "tokenizer*"])
         return sha
+
+    if a.command == "published":
+        return run_published(m, work, results, a.only, a.download_only, download)
 
     t = llama_tools()
     results.mkdir(parents=True, exist_ok=True)
@@ -152,6 +178,38 @@ def main(argv=None) -> int:
         only = [tiny]
     summary = pipeline.run_all(env, only)
     print(json.dumps(summary, indent=2))
+    return 1 if summary["failed"] else 0
+
+
+def run_published(m, work: Path, results: Path, only, download_only: bool, download) -> int:
+    """The published-GGUF track. Its own job log, lock and logs live in results/published/, so it never writes
+    to the files of a main run that may be going on at the same time."""
+    from huggingface_hub import HfApi, snapshot_download
+    from . import published
+    if not m.published:
+        raise SystemExit("The manifest has no `published` section.")
+    own = results / "published"
+
+    def list_files(repo, revision):
+        info = HfApi().model_info(repo, revision=revision, files_metadata=True)
+        return info.sha, [(s.rfilename, getattr(s, "size", None) or 0) for s in (info.siblings or [])]
+
+    def fetch_files(repo, names, dest, revision):
+        snapshot_download(repo, revision=revision, local_dir=str(dest), allow_patterns=list(names))
+
+    t = {} if download_only else llama_tools()
+    env = pipeline.Env(m, work, own, pipeline.Store(own / "jobs.jsonl"), t, download=download,
+                       list_files=list_files, fetch_files=fetch_files)
+    pinned = pipeline.load_lock(results).get("eval_text")  # score with the same text the main run pinned
+    if pinned:
+        env.lock.setdefault("eval_text", pinned)
+    summary = published.run_all(env, only, download_only=download_only)
+    print(json.dumps(summary, indent=2))
+    if download_only:
+        print("Downloaded. Measure them once the main run has finished: python -m snugbench published")
+    elif summary["ollama_tags"]:
+        print("These models stay in Ollama. Remove them when you no longer need them:\n"
+              + "\n".join(f"  ollama rm {tag}" for tag in summary["ollama_tags"]))
     return 1 if summary["failed"] else 0
 
 

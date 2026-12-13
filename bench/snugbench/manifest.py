@@ -9,6 +9,9 @@ REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,
 QUANTS = {"Q8_0", "Q6_K", "Q5_K_M", "Q5_K_S", "Q5_0", "Q4_K_M", "Q4_K_S", "Q4_0", "Q3_K_L", "Q3_K_M", "Q3_K_S",
           "Q2_K", "IQ4_XS", "IQ4_NL"}
 KV_TYPES = {"f16", "q8_0", "q4_0"}
+LIBRARY_TAG = re.compile(r"[a-z0-9][a-z0-9._-]{0,99}:[A-Za-z0-9._-]{0,128}")
+PUBLISHED_QUANT = re.compile(r"I?Q\d(?:_[A-Z0-9]+)*|NVFP4|MXFP4|BF16|F16")
+PUBLISHED_KEYS = {"model", "quants", "quality_reference", "library", "pull_default"}
 
 
 class ManifestError(ValueError):
@@ -28,6 +31,8 @@ class Manifest:
     keep_ggufs: str
     pack: bool = False                  # measure lossless packing of the weights
     ollama_version: str | None = None   # load the reference quantization in exactly this Ollama
+    ollama_library: dict | None = None  # repo -> (default tag, prefix of its quantization tags) or None if absent
+    published: dict | None = None       # GGUF repo -> {model, quants, quality_reference, library, pull_default}
 
 
 def load(path: str | Path) -> Manifest:
@@ -83,7 +88,56 @@ def validate(raw) -> Manifest:
     ollama = raw.get("ollama_version")
     if ollama is not None and not (isinstance(ollama, str) and re.fullmatch(r"\d+\.\d+\.\d+[\w.-]*", ollama)):
         raise ManifestError('`ollama_version` must be a version such as "0.40.21".')
-    return Manifest(tuple(models), base, tuple(quants), baseline, ref, sweep, speed, quality, keep, pack, ollama)
+    library = raw.get("ollama_library")
+    if library is not None:
+        if not isinstance(library, dict) or set(library) - set(models):
+            raise ManifestError("`ollama_library` must map models from `models` to [tag, tag prefix] or null.")
+        for repo, value in library.items():
+            ok = value is None or (isinstance(value, list) and 1 <= len(value) <= 2
+                                   and all(isinstance(v, str) and LIBRARY_TAG.fullmatch(v) for v in value))
+            if not ok:
+                raise ManifestError(f"`ollama_library` entry for {repo} must be [tag] or [tag, tag prefix] or null.")
+        library = {repo: (tuple(v) if v else None) for repo, v in library.items()}
+    published = _published(raw.get("published"))
+    return Manifest(tuple(models), base, tuple(quants), baseline, ref, sweep, speed, quality, keep, pack, ollama, library,
+                    published)
+
+
+def _published(raw) -> dict | None:
+    """Models measured from GGUF files their makers publish, because they are too big to convert here."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not raw:
+        raise ManifestError("`published` must map GGUF repos to their settings.")
+    out = {}
+    for repo, e in raw.items():
+        where = f"`published` entry {repo}"
+        if not isinstance(repo, str) or not REPO.fullmatch(repo) or not isinstance(e, dict):
+            raise ManifestError(f"{where} must be an owner/name repo with a mapping of settings.")
+        if set(e) - PUBLISHED_KEYS:
+            raise ManifestError(f"{where} may only contain {', '.join(sorted(PUBLISHED_KEYS))}.")
+        quants = e.get("quants") or []
+        if (not isinstance(quants, list) or not quants or len(set(quants)) != len(quants)
+                or not all(isinstance(q, str) and PUBLISHED_QUANT.fullmatch(q) for q in quants)):
+            raise ManifestError(f"{where}: `quants` must be quantization names such as Q4_K_M, without repeats.")
+        ref = e.get("quality_reference")
+        if ref is not None and ref not in quants:
+            raise ManifestError(f"{where}: `quality_reference` must be one of its `quants`.")
+        model = e.get("model")
+        if model is not None and not (isinstance(model, str) and REPO.fullmatch(model)):
+            raise ManifestError(f"{where}: `model` must be the original owner/name repo.")
+        lib = e.get("library")
+        if lib is not None and not (isinstance(lib, list) and 1 <= len(lib) <= 2
+                                    and all(isinstance(v, str) and LIBRARY_TAG.fullmatch(v) for v in lib)):
+            raise ManifestError(f"{where}: `library` must be [tag] or [tag, tag prefix].")
+        pull = e.get("pull_default", False)
+        if type(pull) is not bool or (pull and not lib):
+            raise ManifestError(f"{where}: `pull_default` must be true or false, and needs `library`.")
+        # the reference goes first: the others are compared with its saved logits
+        order = ([ref] if ref else []) + [q for q in quants if q != ref]
+        out[repo] = {"model": model, "quants": tuple(order), "quality_reference": ref,
+                     "library": tuple(lib) if lib else None, "pull_default": pull}
+    return out
 
 
 def safe_name(repo: str) -> str:

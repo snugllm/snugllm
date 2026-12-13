@@ -325,7 +325,8 @@ def print_fit(r: dict, show_all: bool = False) -> None:
         _say("Run it:\n    " + setup["run"])
     else:
         if r.get("source") == "huggingface":
-            quant = r["recommended"] if r["recommended"] in ("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K") else "Q8_0"
+            from .execution.gguf_build import QUANTS
+            quant = r["recommended"] if r["recommended"] in QUANTS else "Q8_0"
             _say(f"This repository has no GGUF file. Build one for Ollama with: snugllm build-gguf {r['target']} --quant {quant}")
         else:
             _say("Ollama cannot run this one directly (its name has characters a command cannot carry). "
@@ -451,7 +452,8 @@ def main(argv=None) -> None:
     p = sub.add_parser("build-gguf", help="turn a full-precision safetensors model into a quantized GGUF and add it "
                        "to Ollama (downloads llama.cpp and its converter on first use)")
     p.add_argument("source", help="model folder, or a downloaded Hugging Face repo (org/name)")
-    p.add_argument("--quant", default="Q4_K_M", choices=("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K"))
+    from .execution.gguf_build import QUANTS as GGUF_QUANTS
+    p.add_argument("--quant", default="Q4_K_M", choices=GGUF_QUANTS)
     p.add_argument("--name", help="Ollama model name (default: the model's name)")
     p.add_argument("--context", type=int, help="context length to store in the Ollama Modelfile")
     p.add_argument("--no-ollama", action="store_true", help="only build the GGUF file")

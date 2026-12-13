@@ -99,3 +99,19 @@ def test_build_without_ollama_and_bad_choices(tmp_path):
     assert r["ollama"] is None and r["modelfile"] is None and Path(r["gguf"]).name == "qwen3-0.6b-q8_0.gguf"
     with pytest.raises(gb.BuildError, match="Unknown quantization"):
         gb.build(src, "Q1", runner=runner)
+
+
+def test_every_quantization_the_benchmark_measures_can_be_built(tmp_path):
+    """The bench report recommends from these; build-gguf must be able to make each one (none needs an imatrix)."""
+    assert set(gb.QUANTS) >= {"IQ4_XS", "Q4_K_S", "Q5_K_S", "Q4_0", "Q3_K_S"}
+    src = model_dir(tmp_path)
+    calls = []
+
+    def runner(cmd, label, **kwargs):
+        calls.append(cmd)
+        target = cmd[cmd.index("--outfile") + 1] if "--outfile" in cmd else cmd[2]
+        Path(target).write_bytes(b"x")
+
+    r = gb.build(src, "IQ4_XS", out_dir=tmp_path / "o", register=False, runner=runner,
+                 quantize_tool=Path("q"), converter=(Path("p"), Path("c")))
+    assert calls[1][-1] == "IQ4_XS" and Path(r["gguf"]).name == "qwen3-0.6b-iq4_xs.gguf"

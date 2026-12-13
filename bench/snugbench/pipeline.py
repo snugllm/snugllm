@@ -38,6 +38,79 @@ def _ollama_generate(tag: str, prompt: str) -> dict:
     return _generate(tag, prompt, context_length=512, max_tokens=32)
 
 
+def _ollama_request(endpoint: str, payload: dict | None = None, timeout: float = 600) -> dict:
+    from snugllm.io.ollama import _local_request
+    return _local_request(endpoint, payload, timeout=timeout)
+
+
+def _library_tags(model: str) -> list[dict]:
+    from snugllm.io import ollama_library
+    return ollama_library.tags(model)
+
+
+# Contexts the reference file is loaded at in Ollama: None is whatever Ollama chooses by itself.
+OLLAMA_CONTEXTS = (None, 4096, 32768)
+_TAG_QUANT = re.compile(r"(?:i?q\d(?:_[a-z0-9]+)*|nvfp4|mxfp4|fp16|bf16|f16)", re.I)
+
+
+def tag_quant(suffix: str) -> str | None:
+    """'q4_K_M' -> 'Q4_K_M', 'fp16' -> 'F16'; None when the text is not just a quantization name."""
+    if not _TAG_QUANT.fullmatch(suffix):
+        return None
+    up = suffix.upper()
+    return "F16" if up in ("FP16", "F16") else ("BF16" if up == "BF16" else up)
+
+
+def library_offer(rows: list[dict], default: str, prefix: str | None) -> dict:
+    """What `ollama pull` can get for one model: the default tag's version and every quantization of the same release."""
+    by_tag = {r["tag"]: r for r in rows}
+    if default not in by_tag:
+        raise StepError(f"{default} is not in the Ollama library")
+    offered = {}
+    for r in rows:
+        if prefix and r["tag"].startswith(prefix) and (q := tag_quant(r["tag"][len(prefix):])):
+            offered[q] = {"tag": r["tag"], "size": r.get("size"), "id": r.get("id")}
+    d = by_tag[default]
+    same = next((q for q, o in offered.items() if o["id"] and o["id"] == d.get("id")), None)
+    return {"default_tag": default, "default_size": d.get("size"), "default_quant": same,
+            "default_is_this_release": bool(same) or not prefix, "offered": sorted(offered),
+            "tags": offered}
+
+
+def ollama_loads(env, tag: str, arch: dict | None, window: int | None, size: int) -> list[dict]:
+    """Load `tag` at Ollama's own default context and at fixed ones, from nothing each time, and record the
+    memory Ollama reports next to SnugLLM's estimate for the same file and context. Unloads it at the end."""
+    from snugllm import fit
+    loads = []
+    full = tag if ":" in tag else f"{tag}:latest"
+
+    def running() -> dict | None:
+        return next((x for x in env.ollama_request("/api/ps", None, timeout=30).get("models", [])
+                     if x.get("name") == full or x.get("model") == full), None)
+
+    def unload() -> None:
+        if running():
+            env.ollama_request("/api/generate", {"model": tag, "keep_alive": 0}, timeout=120)
+
+    for asked in OLLAMA_CONTEXTS:
+        if asked and window and asked > window:
+            continue
+        unload()  # each load starts from nothing, so the context asked for is the one measured
+        payload = {"model": tag, "prompt": "", "stream": False, "keep_alive": "5m"}
+        if asked:
+            payload["options"] = {"num_ctx": asked}
+        env.ollama_request("/api/generate", payload, timeout=1800)
+        entry = running()
+        if not entry:
+            raise StepError(f"Ollama did not list {tag} as loaded")
+        context = entry.get("context_length") or asked
+        estimate = fit.total_bytes(size, fit.kv_cache_bytes(arch, context), context) if context and size else None
+        loads.append({"asked": asked, "context": context, "size": entry.get("size"),
+                      "size_vram": entry.get("size_vram"), "estimate": estimate})
+    unload()
+    return loads
+
+
 class Store:
     """Append-only job log. A step counts as done only when its latest record succeeded."""
 
@@ -83,6 +156,10 @@ class Env:
     say: Callable = print
     ollama_version: Callable = _ollama_version
     ollama_generate: Callable = _ollama_generate
+    ollama_request: Callable = _ollama_request
+    library_tags: Callable = _library_tags
+    list_files: Callable | None = None   # (repo, revision) -> (revision, [(path, bytes)]): published GGUF repos
+    fetch_files: Callable | None = None  # (repo, paths, dest, revision) -> None
     lock: dict = field(default_factory=dict)
 
     @property
@@ -328,8 +405,40 @@ def process_model(env: Env, repo: str, index: str = "") -> bool:
         if not step(env, f"ollama|{repo}|{quant}", "ollama", repo, run_it):
             ok = False
 
+    def ollama_memory(quant: str, gguf: Path) -> None:
+        """Load the file in Ollama at its own default context and at fixed ones; record the memory Ollama reports.
+        This is what a user meets: the file size is not the memory a model needs."""
+        nonlocal ok
+        loaded = env.store.get(f"ollama|{repo}|{quant}") or {}
+        q = env.store.get(f"quantize|{repo}|{quant}") or {}
+
+        def run_it() -> dict:
+            tag = loaded.get("tag")
+            if not tag:
+                raise StepError("the model was not loaded in Ollama")
+            modelfile = gdir / "Modelfile"
+            modelfile.write_text(f"FROM ./{gguf.name}\n", encoding="utf-8")
+            _run_ok(env, ["ollama", "create", tag, "-f", str(modelfile.resolve())], logs / "ollama-create.log")
+            arch, size = q.get("arch"), gguf.stat().st_size
+            window = (arch or {}).get("max_context") or ctx_window
+            return {"quant": quant, "tag": tag, "file_bytes": size, "loads": ollama_loads(env, tag, arch, window, size)}
+        if not step(env, f"ollama_memory|{repo}|{quant}", "ollama_memory", repo, run_it):
+            ok = False
+
+    def library() -> None:
+        """What the Ollama library offers for this model. Only informative: a failure does not fail the model."""
+        entry = (m.ollama_library or {}).get(repo, ())
+        if entry is None:
+            env.store.add({"key": f"library|{repo}", "kind": "library", "repo": repo, "ok": True, "in_library": False})
+            return
+        default, prefix = entry[0], (entry[1] if len(entry) > 1 else None)
+        step(env, f"library|{repo}", "library", repo,
+             lambda: {"in_library": True, **library_offer(env.library_tags(default.split(":")[0]), default, prefix)})
+
     try:
         label16 = m.base_type.upper()
+        if m.ollama_library is not None and repo in m.ollama_library and not env.store.done(f"library|{repo}"):
+            library()
         if all(env.store.done(k) for k in _all_keys(repo, m, ctx_window, label16)):
             env.say("  already complete")
             return True
@@ -365,13 +474,16 @@ def process_model(env: Env, repo: str, index: str = "") -> bool:
                    if not env.store.done(f"speed|{repo}|{ref_quant}|{_signature(settings)}")]
         need_pack = m.pack and not env.store.done(f"pack|{repo}|{ref_quant}")
         need_ollama = m.ollama_version and not env.store.done(f"ollama|{repo}|{ref_quant}")
-        if (pending or need_pack or need_ollama) and (ref := ensure_quant(ref_quant)):
+        need_memory = m.ollama_version and not env.store.done(f"ollama_memory|{repo}|{ref_quant}")
+        if (pending or need_pack or need_ollama or need_memory) and (ref := ensure_quant(ref_quant)):
             for settings in pending:
                 measure(ref_quant, ref, settings)
             if need_pack:
                 packing(ref_quant, lambda: [ref])
             if need_ollama:
                 load_in_ollama(ref_quant, ref)
+            if need_memory and env.store.done(f"ollama|{repo}|{ref_quant}"):
+                ollama_memory(ref_quant, ref)
     except (RuntimeError, OSError) as e:
         env.say(f"    FAILED: {e}")
         env.store.add({"key": f"model|{repo}", "kind": "model", "repo": repo, "ok": False, "error": str(e)[:600]})
@@ -399,7 +511,9 @@ def _all_keys(repo, m: Manifest, ctx_window, label16: str) -> list[str]:
     if m.pack:
         keys += [f"pack|{repo}|{label}" for label in ("source", label16, m.reference_quant)]
     if m.ollama_version:
-        keys.append(f"ollama|{repo}|{m.reference_quant}")
+        keys += [f"ollama|{repo}|{m.reference_quant}", f"ollama_memory|{repo}|{m.reference_quant}"]
+    if m.ollama_library is not None and repo in m.ollama_library:
+        keys.append(f"library|{repo}")
     if ctx_window is not None or not m.sweep:
         keys += [f"speed|{repo}|{m.reference_quant}|{_signature(s)}" for _f, s in sweep_settings(m, ctx_window)]
     else:

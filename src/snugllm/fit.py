@@ -24,7 +24,12 @@ BASE_CONTEXT = 4096  # the context that margin is meant to cover
 UNKNOWN_TOKEN_BYTES = 64 * 1024
 MIN_TOKEN_BYTES = 128 * 1024
 CONTEXTS = (2048, 4096, 8192, 16384, 32768, 65536, 131072)
-QUANT_NAME = re.compile(r"(?:^|[-_.])((?:I?Q\d(?:_[A-Z0-9]+)*)|BF16|F16|F32)$", re.I)
+QUANT_NAME = re.compile(r"(?:^|[-_.])((?:I?Q\d(?:_[A-Z0-9]+)*)|NVFP4|MXFP4|BF16|F16|F32)$", re.I)
+# Files that sit next to the weights but are not a model to run: vision projectors, multi-token-prediction
+# drafts and importance matrices.
+HELPER_GGUF = re.compile(r"^(?:mmproj|mtp)[-_.]|^imatrix|[-_.]imatrix\.gguf$", re.I)
+# llama.cpp writes "Q4_K" for the same mix as Q4_K_M (and Q3_K, Q5_K likewise): list it once, by its usual name.
+K_ALIAS = {"Q3_K": "Q3_K_M", "Q4_K": "Q4_K_M", "Q5_K": "Q5_K_M"}
 
 FULL_PRECISION = re.compile(r"(?:^|[-_.:])(?:BF16|F16|FP16|F32|FP32)$", re.I)
 SAFE_LABEL = re.compile(r"[A-Za-z0-9._-]+")  # anything else could be shell syntax in a copied command
@@ -305,11 +310,14 @@ def _hf_options(repo: str, api=None) -> tuple[list[dict], dict | None, str]:
     hub.check_repo(repo)
     files, info = hub._siblings(repo, api)
     arch = _hf_arch(repo, info, api)
-    quants = [q for q in hub.gguf_groups(files) if "mmproj" not in q["name"].lower()]  # vision projectors
+    quants = [q for q in hub.gguf_groups(files) if not HELPER_GGUF.search(q["name"].rsplit("/", 1)[-1])]
     if quants:
         options = []
+        labels = {quant_label(q["name"]) for q in quants}
         for q in quants:
             label = quant_label(q["name"])
+            if K_ALIAS.get(label) in labels:
+                continue
             options.append({"label": label, "weights_bytes": q["bytes"], "exact": True,
                             "run": f"ollama run hf.co/{repo}:{label}" if SAFE_LABEL.fullmatch(label) else None})
         return options, arch, "huggingface-gguf"

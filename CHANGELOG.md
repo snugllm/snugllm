@@ -7,10 +7,16 @@
 - `snugllm pack` and `unpack`: lossless archives of `.gguf` and `.safetensors` files, checked byte for byte.
   Needs the `pack` extra on Python older than 3.14.
 - `build-gguf` and the dashboard say that a quantized build is lossy.
+- `build-gguf` can also make Q5_K_S, Q4_K_S, IQ4_XS, Q4_0 and Q3_K_S, so it builds every version the benchmark
+  measures. Newer Ollama library models (Qwen3, Gemma 3, Falcon3, DeepSeek-R1, OLMo 2) offer only Q4_K_M,
+  Q8_0 and 16-bit, and none of the 30 benchmark models is offered as IQ4_XS.
 - `fit` reads the real layer layout of Ollama library models from Ollama's registry, so long-context memory is
   exact for older models too. It falls back to the rule of thumb when the registry cannot be read.
 - `fit` picks the best verdict first (a snug fit on the GPU beats a roomy GPU+CPU split) and rejects impossible
   values for `--context`, `--ram` and `--vram`.
+- `fit` no longer lists the helper files that sit next to GGUF weights (multi-token-prediction drafts, `imatrix`,
+  vision projectors) as models, recognises NVFP4 and MXFP4 files, and lists llama.cpp's `Q4_K` alias once, as
+  Q4_K_M.
 - Memory is shown in GiB, matching Ollama and llama.cpp.
 - `fit` detects Apple Silicon under a Rosetta Python, and gives the right next step for Hugging Face repos
   without a GGUF (`snugllm build-gguf`).

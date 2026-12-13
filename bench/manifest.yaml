@@ -1,11 +1,12 @@
 # SnugLLM benchmark manifest. Everything the run does comes from this file, so a result can be repeated.
 #
-# 30 models of 8B parameters and under, chosen for family variety and popularity (not a live download ranking).
+# 24 models of 8B parameters and under, chosen for family variety and popularity (not a live download ranking).
 # `python -m snugbench preflight` checks every entry against Hugging Face before anything is downloaded.
-# Checked against the Hub API on 2026-12-12: all 30 exist and ship safetensors with no custom code (Phi-3.5 and
+# Checked against the Hub API on 2026-12-12: all exist and ship safetensors with no custom code (Phi-3.5 and
 # Phi-4-mini were dropped because they ship Python code, which SnugLLM will not convert). That check did not test
 # the converter's architecture list; `preflight` does.
-# Gated models (Llama, Gemma) need `huggingface-cli login` and an accepted licence; remove them to skip.
+# Llama and Gemma were dropped on 2026-12-13: they are gated (each licence must be accepted on Hugging Face
+# before download), and a run anyone can repeat cannot rely on that. Gated models also need `huggingface-cli login`.
 
 models:
   - Qwen/Qwen3-0.6B
@@ -17,12 +18,6 @@ models:
   - Qwen/Qwen2.5-3B-Instruct
   - Qwen/Qwen2.5-7B-Instruct
   - Qwen/Qwen2.5-Coder-7B-Instruct
-  - meta-llama/Llama-3.2-1B-Instruct
-  - meta-llama/Llama-3.2-3B-Instruct
-  - meta-llama/Llama-3.1-8B-Instruct
-  - google/gemma-2-2b-it
-  - google/gemma-3-1b-it
-  - google/gemma-3-4b-it
   - tiiuae/Falcon3-3B-Instruct
   - tiiuae/Falcon3-7B-Instruct
   - mistralai/Mistral-7B-Instruct-v0.3
@@ -82,4 +77,52 @@ pack: true
 ollama_version: "0.40.21"
 
 # What to keep on disk once a model is measured: all | reference | none (the 16-bit file is always removed).
-keep_ggufs: all
+keep_ggufs: reference   # "all" needs roughly 620 GiB for these 24 models; only the Q4_K_M files are kept
+
+# The same model in the Ollama library: [the tag a plain `ollama pull` uses, the prefix of that release's
+# quantization tags]. null: not in the library. The report compares what the library offers with what SnugLLM
+# can build. Checked against ollama.com on 2026-12-12; the library changes, so the run records what it found.
+ollama_library:
+  Qwen/Qwen3-0.6B: ["qwen3:0.6b", "qwen3:0.6b-"]
+  Qwen/Qwen3-1.7B: ["qwen3:1.7b", "qwen3:1.7b-"]
+  Qwen/Qwen3-4B: ["qwen3:4b", "qwen3:4b-"]
+  Qwen/Qwen3-8B: ["qwen3:8b", "qwen3:8b-"]
+  Qwen/Qwen2.5-0.5B-Instruct: ["qwen2.5:0.5b", "qwen2.5:0.5b-instruct-"]
+  Qwen/Qwen2.5-1.5B-Instruct: ["qwen2.5:1.5b", "qwen2.5:1.5b-instruct-"]
+  Qwen/Qwen2.5-3B-Instruct: ["qwen2.5:3b", "qwen2.5:3b-instruct-"]
+  Qwen/Qwen2.5-7B-Instruct: ["qwen2.5:7b", "qwen2.5:7b-instruct-"]
+  Qwen/Qwen2.5-Coder-7B-Instruct: ["qwen2.5-coder:7b", "qwen2.5-coder:7b-instruct-"]
+  tiiuae/Falcon3-3B-Instruct: ["falcon3:3b", "falcon3:3b-instruct-"]
+  tiiuae/Falcon3-7B-Instruct: ["falcon3:7b", "falcon3:7b-instruct-"]
+  mistralai/Mistral-7B-Instruct-v0.3: ["mistral:7b", "mistral:7b-instruct-v0.3-"]
+  HuggingFaceTB/SmolLM2-135M-Instruct: ["smollm2:135m", "smollm2:135m-instruct-"]
+  HuggingFaceTB/SmolLM2-360M-Instruct: ["smollm2:360m", "smollm2:360m-instruct-"]
+  HuggingFaceTB/SmolLM2-1.7B-Instruct: ["smollm2:1.7b", "smollm2:1.7b-instruct-"]
+  HuggingFaceTB/SmolLM3-3B: null
+  TinyLlama/TinyLlama-1.1B-Chat-v1.0: ["tinyllama:1.1b", "tinyllama:1.1b-chat-v1-"]
+  deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B: ["deepseek-r1:1.5b", "deepseek-r1:1.5b-qwen-distill-"]
+  deepseek-ai/DeepSeek-R1-Distill-Qwen-7B: ["deepseek-r1:7b", "deepseek-r1:7b-qwen-distill-"]
+  deepseek-ai/DeepSeek-R1-Distill-Llama-8B: ["deepseek-r1:8b", "deepseek-r1:8b-llama-distill-"]
+  ibm-granite/granite-3.3-2b-instruct: ["granite3.3:2b"]
+  ibm-granite/granite-3.3-8b-instruct: ["granite3.3:8b"]
+  allenai/OLMo-2-1124-7B-Instruct: ["olmo2:7b", "olmo2:7b-1124-instruct-"]
+  01-ai/Yi-1.5-6B-Chat: ["yi:6b", "yi:6b-chat-v1.5-"]
+
+# Big new models, measured from the GGUF files published on Hugging Face (`python -m snugbench published`).
+# Their 16-bit weights (about 106 GiB for Qwen4-35B-A3B, 49 GiB for Inkling-2-Mini) are too big to convert on a
+# 48 GB computer, so there is no 16-bit reference: quality is only compared with `quality_reference`, another
+# published file, and is never graded like the main run. Files and library tags were checked on 2026-12-12.
+# Downloads: about 115 GiB, plus about 55 GB for the two library pulls (`pull_default`).
+published:
+  ggml-org/Qwen4-35B-A3B-GGUF:
+    model: Qwen/Qwen4-35B-A3B
+    quants: [Q4_K_M, Q2_K]            # Q8_0 (45.6 GiB) cannot run on 48 GB
+    quality_reference: Q4_K_M         # Q2_K compared with Q4_K_M, not with the 16-bit model
+    library: ["qwen4:35b-a3b", "qwen4:35b-a3b-"]
+    pull_default: true
+  ggml-org/Inkling-2-Mini-GGUF:
+    model: thinkingmachines/Inkling-2-Mini
+    quants: [Q8_0, IQ4_NL, NVFP4]
+    quality_reference: Q8_0
+    library: ["inkling-2-mini:26b-a5b", "inkling-2-mini:26b-a5b-"]
+    pull_default: true

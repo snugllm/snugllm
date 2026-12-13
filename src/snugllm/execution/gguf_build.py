@@ -35,7 +35,8 @@ ASSET_SHA256 = {
     "ubuntu-x64.tar.gz": "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
     "win-cpu-x64.zip": "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8",
 }
-QUANTS = ("Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q3_K_M", "Q2_K")
+# Largest to smallest. None of these needs an importance matrix; the snugbench report measures each one.
+QUANTS = ("Q8_0", "Q6_K", "Q5_K_M", "Q5_K_S", "Q4_K_M", "Q4_K_S", "IQ4_XS", "Q4_0", "Q3_K_M", "Q3_K_S", "Q2_K")
 OLLAMA_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*(:[a-z0-9][a-z0-9._-]*)?$")
 Progress = Callable[[float, str], None]
 
