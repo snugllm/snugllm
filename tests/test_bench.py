@@ -182,7 +182,7 @@ def test_a_full_run_records_every_step_and_cleans_up(tmp_path):
     kept = sorted(p.name for p in (tmp_path / "work" / "gguf" / "o__tiny").glob("*.gguf"))
     assert kept == ["o__tiny-Q2_K.gguf", "o__tiny-Q4_K_M.gguf", "o__tiny-Q8_0.gguf"]
     # revisions are pinned for the next run
-    assert json.loads((tmp_path / "results" / "models.lock.json").read_text())["o/tiny"]["revision"] == "rev-tiny"
+    assert json.loads((tmp_path / "results" / "models.lock.json").read_text(encoding="utf-8"))["o/tiny"]["revision"] == "rev-tiny"
 
 
 def test_a_second_run_does_nothing_and_an_interrupted_one_resumes(tmp_path):
@@ -195,7 +195,7 @@ def test_a_second_run_does_nothing_and_an_interrupted_one_resumes(tmp_path):
     assert first > 20
 
     # drop the last records, as if the run had been killed part-way through the second model
-    lines = (tmp_path / "results" / "jobs.jsonl").read_text().splitlines()
+    lines = (tmp_path / "results" / "jobs.jsonl").read_text(encoding="utf-8").splitlines()
     cut = [i for i, line in enumerate(lines) if '"key": "speed|o/other|Q4_K_M|ngl99-fa1-kvq8_0-d0"' in line][0]
     (tmp_path / "results" / "jobs.jsonl").write_text("\n".join(lines[:cut]) + "\n{broken", encoding="utf-8")
     resumed = Fakes()
@@ -243,8 +243,8 @@ def test_report_has_every_section_and_escapes_untrusted_text(tmp_path):
                    "error": "a model no longer in the manifest"})
     summary = report.build(env.store.records, env.manifest, {"chip": "Test <chip>"}, env.lock, tmp_path / "out",
                            "models: [o/tiny]")
-    html = (tmp_path / "out" / "report.html").read_text()
-    md = (tmp_path / "out" / "report.md").read_text()
+    html = (tmp_path / "out" / "report.html").read_text(encoding="utf-8")
+    md = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert summary["models"] == 2 and summary["failures"] >= 1
     for needle in ("How to read this", "Results by quantization", "o/tiny", "Settings sweep", "Steps that failed",
                    "Model revisions", "Manifest", "Same top".lower()):
@@ -252,7 +252,7 @@ def test_report_has_every_section_and_escapes_untrusted_text(tmp_path):
     assert "<script>alert(1)</script>" not in html and "&lt;script&gt;" in html and "Test &lt;chip&gt;" in html
     assert "o/dropped" not in html and "no longer in the manifest" not in md  # removed models' failures do not count
     assert "\\| pipe" in md
-    data = json.loads((tmp_path / "out" / "summary.json").read_text())
+    data = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
     tiny = data["models"]["o/tiny"]
     rows = {r["quant"]: r for r in tiny["rows"]}
     assert rows["Q8_0"]["bytes"] == 1100 and abs(rows["Q8_0"]["bpw"] - 1100 * 8 / 1000) < 1e-9
@@ -335,7 +335,7 @@ def test_packing_and_ollama_are_measured_once_and_reported(tmp_path):
     again = MoreFakes()
     assert pipeline.run_all(extra_env(tmp_path, again))["failed"] == [] and again.calls == []
     report.build(env.store.records, env.manifest, {}, env.lock, tmp_path / "out")
-    md = (tmp_path / "out" / "report.md").read_text()
+    md = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert "Lossless packing" in md and "80.0%" in md and "Loaded in Ollama" in md and "0.40.21" in md
 
 
@@ -424,7 +424,7 @@ def test_the_report_leads_with_decisions_and_keeps_every_number_in_the_appendix(
     pipeline.run_all(env)
     report.build(env.store.records, env.manifest, {"chip": "Test chip", "memory_bytes": 48 * 2**30}, env.lock,
                  tmp_path / "out")
-    html = (tmp_path / "out" / "report.html").read_text()
+    html = (tmp_path / "out" / "report.html").read_text(encoding="utf-8")
     order = [html.index(h) for h in ("What fits on your computer", "Which quantization to choose",
                                      "Each model in detail", "All numbers, method and sources", "How to read this")]
     assert order == sorted(order)
@@ -443,8 +443,8 @@ def test_the_report_says_what_snugllm_does_with_evidence_from_the_run(tmp_path):
     env = extra_env(tmp_path, fakes)
     pipeline.run_all(env)
     report.build(env.store.records, env.manifest, {}, env.lock, tmp_path / "out")
-    html = (tmp_path / "out" / "report.html").read_text()
-    md = (tmp_path / "out" / "report.md").read_text()
+    html = (tmp_path / "out" / "report.html").read_text(encoding="utf-8")
+    md = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     assert html.index("How SnugLLM gets you there") < html.index("What fits on your computer")
     for command in ("snugllm fit ", "snugllm build-gguf", "snugllm pack", "snugllm fit-report"):
         assert command in html and command in md
@@ -597,7 +597,7 @@ def test_showcase_is_built_from_the_records_and_cannot_be_broken_by_them(tmp_pat
     assert len(data["picks"]["4096"]["32"]["options"]) == 1 and data["picks"]["8192"]["32"]["options"] == []
     out = tmp_path / "showcase.html"
     showcase.build(env.store.records, env.manifest, {"chip": "Chip </script><b>x"}, out)
-    html = out.read_text()
+    html = out.read_text(encoding="utf-8")
     assert html.startswith("<!DOCTYPE html>") and "__DATA__" not in html
     assert "</script><b>x" not in html and "Chip \\u003c/script\\u003e" in html  # recorded text stays data
     assert html.count("<script>") == 1
@@ -609,7 +609,7 @@ def test_the_site_version_of_the_showcase_uses_the_sites_own_fonts(tmp_path):
     pipeline.run_all(env)
     showcase.build(env.store.records, env.manifest, {}, tmp_path / "alone.html")
     showcase.build(env.store.records, env.manifest, {}, tmp_path / "site.html", site=True)
-    alone, site = (tmp_path / "alone.html").read_text(), (tmp_path / "site.html").read_text()
+    alone, site = (tmp_path / "alone.html").read_text(encoding="utf-8"), (tmp_path / "site.html").read_text(encoding="utf-8")
     assert "fonts.googleapis.com" in alone and 'href="models/"' not in alone
     assert "fonts.googleapis.com" not in site and "url(fonts/ibm-plex-sans-latin-400-normal.woff2)" in site
     assert 'href="models/">Models' in site and "__" not in site.split("<script>")[0]
@@ -739,7 +739,7 @@ def test_ollama_readings_that_cannot_be_true_are_left_out_and_disagreeing_ones_s
     # re-check loads join the record of the same tag, and only that tag
     path = tmp_path / "recheck.json"
     assert report.recheck_records(path) == []
-    path.write_text(json.dumps({"ts": "x", "loads": [load(None, 32768, 25, "t"), load(None, 32768, 9, "other")]}))
+    path.write_text(json.dumps({"ts": "x", "loads": [load(None, 32768, 25, "t"), load(None, 32768, 9, "other")]}), encoding="utf-8")
     extra = report.recheck_records(path)
     assert [x["size"] for x in report._readings({"tag": "t", "loads": [load(None, 32768, 20)]}, extra)] == [20 * G, 25 * G]
 
